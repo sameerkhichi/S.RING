@@ -12,7 +12,7 @@ export async function holdAndroidRadio(): Promise<void> {
     return;
   }
   await getBleManager().enableBackgroundMode({
-    notificationTitle: 'BLEScraper',
+    notificationTitle: 'S.RING',
     notificationText: 'Reading the ring. Bluetooth turns off when this finishes.',
   });
 }

@@ -225,7 +225,7 @@ public class BackgroundTaskAppDelegateSubscriber: ExpoAppDelegateSubscriber {`,
 
       ${REFRESH_TASK_MARKER}
       BGTaskScheduler.shared.register(forTaskWithIdentifier: RefreshWake.identifier, using: nil) { task in
-        log.debug("BLEScraper refresh started")
+        log.debug("S.RING refresh started")
         RefreshWake.submitNext()
         self.runBackgroundWork(task, historyDays: 2, rescheduleProcessing: false)
       }

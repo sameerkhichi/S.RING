@@ -43,7 +43,7 @@ export default function RootLayout() {
           headerTitleStyle: { fontWeight: '700' },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'BLEScraper', headerRight: () => <HomeSettingsButton /> }} />
+        <Stack.Screen name="index" options={{ title: 'S.RING', headerRight: () => <HomeSettingsButton /> }} />
         <Stack.Screen name="scan" options={{ title: 'Choose ring' }} />
         <Stack.Screen name="motion" options={{ title: 'Accelerometer' }} />
         <Stack.Screen name="sleep" options={{ title: 'Sleep' }} />

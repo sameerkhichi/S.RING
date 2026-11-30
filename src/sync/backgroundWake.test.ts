@@ -32,7 +32,7 @@ test('the background wake patch keeps Expo processing and adds one refresh task'
   assert.equal(patched.includes('com.expo.modules.backgroundtask.processing'), false);
   assert.equal(patched.includes('BackgroundTaskConstants.BackgroundWorkerIdentifier'), true);
 
-  const refresh = patched.slice(patched.indexOf('BLEScraper refresh started'));
+  const refresh = patched.slice(patched.indexOf('S.RING refresh started'));
   const submitAt = refresh.indexOf('RefreshWake.submitNext()');
   const workAt = refresh.indexOf('runBackgroundWork');
   assert.equal(submitAt >= 0 && submitAt < workAt, true);

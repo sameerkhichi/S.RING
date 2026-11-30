@@ -78,16 +78,16 @@ export default function DebugScreen() {
           {settings.autoSync ? (
             <>
               <Text style={styles.body}>
-                Leave BLEScraper in the app switcher. The screen can be off, and another app can be in front.
+                Leave S.RING in the app switcher. The screen can be off, and another app can be in front.
               </Text>
               <Text style={styles.body}>
-                The ring keeps its own heart-rate interval and the blood oxygen, stress, and HRV switches. Settings at the top right reads them from the ring. A download does not write them again. BLEScraper does not take those readings on its own.
+                The ring keeps its own heart-rate interval and the blood oxygen, stress, and HRV switches. Settings at the top right reads them from the ring. A download does not write them again. S.RING does not take those readings on its own.
               </Text>
               <Text style={styles.body}>
-                The iPhone checks for ring data when iOS allows background activity. That depends on scheduling, settings, battery, and how the phone is used. Opening BLEScraper downloads when {CATCHUP_HOURS} hours have passed. Leaving the app open does not start extra sensor checks. Sleep is included. A ring battery below {LOW_BATTERY_PERCENT}% notifies you from these checks. Body temperature notifies at {FEVER_C}°C or higher, and below {MILD_HYPOTHERMIA_C}°C.
+                The iPhone checks for ring data when iOS allows background activity. That depends on scheduling, settings, battery, and how the phone is used. Opening S.RING downloads when {CATCHUP_HOURS} hours have passed. Leaving the app open does not start extra sensor checks. Sleep is included. A ring battery below {LOW_BATTERY_PERCENT}% notifies you from these checks. Body temperature notifies at {FEVER_C}°C or higher, and below {MILD_HYPOTHERMIA_C}°C.
               </Text>
               <Text style={styles.body}>
-                A wake sends waiting readings, then downloads from the ring when it is nearby. Settings chooses whether a notice is sent after that download is saved, after waiting readings are sent, or either. Leaving BLEScraper in the switcher does not promise a wake, and swiping it away can stop the next one until you open it again. The download does not wait for Wi-Fi.
+                A wake sends waiting readings, then downloads from the ring when it is nearby. Settings chooses whether a notice is sent after that download is saved, after waiting readings are sent, or either. Leaving S.RING in the switcher does not promise a wake, and swiping it away can stop the next one until you open it again. The download does not wait for Wi-Fi.
               </Text>
               <Text style={styles.body}>
                 {lastWake

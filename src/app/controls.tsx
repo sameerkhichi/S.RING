@@ -83,7 +83,7 @@ export default function ControlsScreen() {
         <View style={styles.rowText}>
           <Text style={styles.label}>Automatic background sync</Text>
           <Text style={styles.body}>
-            BLEScraper checks for ring data when iOS allows background activity. That depends on scheduling, settings, battery, and how the phone is used. A wake sends waiting readings, then downloads from the ring when it is nearby. Opening the app downloads when {CATCHUP_HOURS} hours have passed. Leaving the app open does not start extra sensor checks. Leaving it in the switcher does not promise a wake, and swiping it away can stop the next one until you open it again. The download does not wait for Wi-Fi. A download reads the stored record and does not change the ring's settings.
+            S.RING checks for ring data when iOS allows background activity. That depends on scheduling, settings, battery, and how the phone is used. A wake sends waiting readings, then downloads from the ring when it is nearby. Opening the app downloads when {CATCHUP_HOURS} hours have passed. Leaving the app open does not start extra sensor checks. Leaving it in the switcher does not promise a wake, and swiping it away can stop the next one until you open it again. The download does not wait for Wi-Fi. A download reads the stored record and does not change the ring's settings.
           </Text>
         </View>
         <Switch

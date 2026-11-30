@@ -51,7 +51,7 @@ export async function notifyBackgroundWake(startedAt: Date, body: string): Promi
     await notifications.scheduleNotificationAsync({
       identifier: `ring-wake-${startedAt.getTime()}`,
       content: {
-        title: 'BLEScraper woke up',
+        title: 'S.RING woke up',
         body,
         sound: 'default',
         interruptionLevel: 'active',

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "BLEScraper",
+    "name": "S.RING",
     "slug": "blescraper",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,8 +11,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.sameer.blescraper",
       "infoPlist": {
-        "NSBluetoothAlwaysUsageDescription": "BLEScraper connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
-        "NSBluetoothPeripheralUsageDescription": "BLEScraper connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
+        "NSBluetoothAlwaysUsageDescription": "S.RING connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
+        "NSBluetoothPeripheralUsageDescription": "S.RING connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
         "UIBackgroundModes": ["bluetooth-central", "fetch", "processing"],
         "BGTaskSchedulerPermittedIdentifiers": [
           "com.expo.modules.backgroundtask.processing",
@@ -60,7 +60,7 @@
         {
           "isBackgroundEnabled": true,
           "modes": ["central"],
-          "bluetoothAlwaysPermission": "BLEScraper connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
+          "bluetoothAlwaysPermission": "S.RING connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
           "iosEnableRestoration": true,
           "iosRestorationIdentifier": "com.sameer.blescraper.ble",
           "androidEnableForegroundService": true
