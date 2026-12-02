@@ -8,6 +8,7 @@ import {
   heartRateHistoryDays,
   latestHeartRate,
   latestMetric,
+  latestMetricForLocalDay,
   latestVital,
   keepStoredSamples,
   mergeReadings,
@@ -434,6 +435,18 @@ test('drop stored range follows the vital spots that remain', () => {
   assert.equal(dropped.payload.realtimeHeartRateAt, null);
   assert.equal(dropped.payload.accelerometer, null);
   assert.equal(dropped.removedSamples, 3);
+});
+
+test('latest metric for the local day drops a reading from another day', () => {
+  const now = new Date(2026, 10, 8, 18, 0, 0);
+  const yesterday = stress(localIso(2026, 11, 7, 17), 40);
+  const morning = stress(localIso(2026, 11, 8, 9), 12);
+  const afternoon = stress(localIso(2026, 11, 8, 16), 22);
+
+  assert.deepEqual(latestMetricForLocalDay([yesterday, morning, afternoon], now), afternoon);
+  assert.equal(latestMetricForLocalDay([yesterday], now), null);
+  assert.equal(latestMetricForLocalDay(null, now), null);
+  assert.deepEqual(latestMetric([yesterday, afternoon]), afternoon);
 });
 
 test('latest metric returns the newest finite sample', () => {

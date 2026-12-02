@@ -626,6 +626,22 @@ export function latestMetric(samples: MetricSample[] | null | undefined): Metric
   return best;
 }
 
+// The today card only counts a reading from the phone's current calendar day.
+// The stress card below it still shows the last stored reading.
+export function latestMetricForLocalDay(
+  samples: MetricSample[] | null | undefined,
+  now = new Date(),
+): MetricSample | null {
+  const key = stressDayKey(now);
+  if (!key) return null;
+  return latestMetric(
+    (samples ?? []).filter((sample) => {
+      const time = sampleTime(sample.timestamp);
+      return time !== null && stressDayKey(new Date(time)) === key;
+    }),
+  );
+}
+
 export function mergeVitalSpots(spots: VitalSpot[]): VitalSpot[] {
   const byTime = new Map<string, VitalSpot>();
   for (const spot of spots) {

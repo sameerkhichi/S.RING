@@ -3,7 +3,7 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import {
   activityForLocalDay,
-  latestMetric,
+  latestMetricForLocalDay,
   stressBand,
   type MetricSample,
   type SleepNight,
@@ -107,7 +107,7 @@ export function ActivityChart({
   sleep?: SleepNight[];
 }) {
   const today = activityForLocalDay(steps);
-  const latestStress = latestMetric(stress);
+  const latestStress = latestMetricForLocalDay(stress);
   const night = latestNight(sleep);
   const quality = night ? scoreSleepNight(night) : null;
 
