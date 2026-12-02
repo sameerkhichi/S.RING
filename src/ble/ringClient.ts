@@ -393,12 +393,12 @@ export class RingClient {
     });
   }
 
-  async getIntervalLog(command: number, day: Date): Promise<MetricSample[]> {
+  async getIntervalLog(command: number, daysAgo: number, now = new Date()): Promise<MetricSample[]> {
     return this.run(async () => {
-      const parser = new IntervalLogParser();
+      const parser = new IntervalLogParser(daysAgo, now);
       const result = await this.request(
         command,
-        readSeriesPacket(command, day),
+        readSeriesPacket(command, daysAgo),
         (packet) => parser.parse(packet),
         SERIES_TIMEOUT_MS,
       );

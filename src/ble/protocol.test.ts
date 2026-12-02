@@ -38,6 +38,7 @@ import {
   startRealtimePacket,
   CMD_READ_STRESS,
   IntervalLogParser,
+  readSeriesPacket,
 } from './protocol';
 
 test('battery request checksum is the command byte', () => {
@@ -300,37 +301,69 @@ test('Colmi service matching ignores case and dashes', () => {
   assert.equal(advertisesColmiService(['0000180a-0000-1000-8000-00805f9b34fb']), false);
 });
 
-test('stress log uses the header range between samples', () => {
-  const parser = new IntervalLogParser();
-  const header = new Uint8Array(16);
-  header[0] = CMD_READ_STRESS;
-  header[1] = 0;
-  header[2] = 3;
-  header[3] = 30;
-  assert.equal(parser.parse(header), null);
+function stressPacket(subType: number, values: number[]): Uint8Array {
+  const packet = new Uint8Array(16);
+  packet[0] = CMD_READ_STRESS;
+  packet[1] = subType;
+  values.forEach((value, index) => {
+    packet[2 + index] = value;
+  });
+  return packet;
+}
 
-  const stamp = Math.floor(Date.UTC(2024, 0, 1) / 1000);
-  const first = new Uint8Array(16);
-  first[0] = CMD_READ_STRESS;
-  first[1] = 1;
-  first[2] = stamp & 0xff;
-  first[3] = (stamp >> 8) & 0xff;
-  first[4] = (stamp >> 16) & 0xff;
-  first[5] = (stamp >> 24) & 0xff;
-  first[6] = 20;
+test('stress request names the day by offset, not by a timestamp', () => {
+  const today = readSeriesPacket(CMD_READ_STRESS, 0);
+  assert.equal(today[0], CMD_READ_STRESS);
+  assert.equal(today[1], 0);
+  assert.equal(readSeriesPacket(CMD_READ_STRESS, 3)[1], 3);
+  assert.equal(readSeriesPacket(CMD_READ_STRESS, -2)[1], 0);
+  assert.equal(readSeriesPacket(CMD_READ_STRESS, 900)[1], 255);
+});
+
+test('stress log dates each slot from the requested day', () => {
+  // The ring clock is UTC. Two days ago from 2026-11-08 is 2026-11-06.
+  const parser = new IntervalLogParser(2, new Date(Date.UTC(2026, 10, 8, 15, 0, 0)));
+  // Four packets counting the header: three data packets of 13 slots each.
+  assert.equal(parser.parse(stressPacket(0, [4, 30])), null);
+
+  // The first data packet starts with a stress value. Bytes 2 to 5 are not a timestamp.
+  const first = stressPacket(1, [20, 22, 24, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(parser.parse(first), null);
 
-  const second = new Uint8Array(16);
-  second[0] = CMD_READ_STRESS;
-  second[1] = 2;
-  second[2] = 40;
-  const log = parser.parse(second);
+  const second = stressPacket(2, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 41]);
+  assert.equal(parser.parse(second), null);
+
+  const third = stressPacket(3, [50]);
+  const log = parser.parse(third);
   assert.equal(log?.kind, 'log');
   if (log?.kind !== 'log') return;
   assert.deepEqual(log.samples, [
-    { timestamp: '2024-01-01T00:00:00.000Z', value: 20 },
-    { timestamp: '2024-01-01T04:30:00.000Z', value: 40 },
+    { timestamp: '2026-11-06T00:00:00.000Z', value: 20 },
+    { timestamp: '2026-11-06T00:30:00.000Z', value: 22 },
+    { timestamp: '2026-11-06T01:00:00.000Z', value: 24 },
+    { timestamp: '2026-11-06T01:30:00.000Z', value: 64 },
+    { timestamp: '2026-11-06T12:30:00.000Z', value: 41 },
+    { timestamp: '2026-11-06T13:00:00.000Z', value: 50 },
   ]);
+});
+
+test("stress log for today drops the slots the ring has not reached", () => {
+  const parser = new IntervalLogParser(0, new Date(Date.UTC(2026, 10, 8, 1, 10, 0)));
+  parser.parse(stressPacket(0, [2, 30]));
+  const log = parser.parse(stressPacket(1, [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]));
+  assert.equal(log?.kind, 'log');
+  if (log?.kind !== 'log') return;
+  // 01:10 is inside slot 2, so slots 0 and 1 are finished and the rest are still empty.
+  assert.deepEqual(log.samples, [
+    { timestamp: '2026-11-08T00:00:00.000Z', value: 30 },
+    { timestamp: '2026-11-08T00:30:00.000Z', value: 31 },
+  ]);
+});
+
+test('stress log ignores a data packet that arrives without its header', () => {
+  const parser = new IntervalLogParser(0, new Date(Date.UTC(2026, 10, 8, 15, 0, 0)));
+  assert.equal(parser.parse(stressPacket(2, [40])), null);
+  assert.deepEqual(parser.parse(stressPacket(255, [])), { kind: 'none' });
 });
 
 test('base64 round-trips a 16-byte packet', () => {

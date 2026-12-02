@@ -13,9 +13,8 @@ async function readMetricDays(
 ): Promise<MetricSample[]> {
   const samples: MetricSample[] = [];
   for (let daysAgo = historyDays - 1; daysAgo >= 0; daysAgo -= 1) {
-    const day = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
     try {
-      samples.push(...(await client.getIntervalLog(command, day)));
+      samples.push(...(await client.getIntervalLog(command, daysAgo, new Date())));
     } catch (error) {
       const message = error instanceof Error ? error.message : `The ring did not return ${label}.`;
       warnings.push(message);
@@ -23,6 +22,11 @@ async function readMetricDays(
       break;
     }
   }
+  const newest = samples.reduce<string | null>(
+    (latest, sample) => (latest === null || sample.timestamp > latest ? sample.timestamp : latest),
+    null,
+  );
+  debugLog(`Stored ${label}: ${samples.length} samples${newest ? `, newest ${newest}` : ''}`);
   return samples;
 }
 
@@ -148,6 +152,11 @@ export async function collectRing(
       debugLog(message);
     }
     vitalSpots = mergeVitalSpots(vitalSpots);
+    const newestOxygen = [...vitalSpots].reverse().find((spot) => typeof spot.spo2 === 'number');
+    const newestTemperature = [...vitalSpots].reverse().find((spot) => typeof spot.bodyTemperatureC === 'number');
+    debugLog(
+      `Stored vitals ${vitalSpots.length} spots, newest blood oxygen ${newestOxygen?.timestamp ?? 'none'}, newest temperature ${newestTemperature?.timestamp ?? 'none'}`,
+    );
     spo2 = [...vitalSpots].reverse().find((spot) => typeof spot.spo2 === 'number')?.spo2 ?? null;
     bodyTemperatureC = [...vitalSpots].reverse().find((spot) => typeof spot.bodyTemperatureC === 'number')?.bodyTemperatureC ?? null;
     if (clockSet) {

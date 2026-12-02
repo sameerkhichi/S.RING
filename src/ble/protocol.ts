@@ -107,9 +107,11 @@ export function stopRealtimePacket(readingType: number): Uint8Array {
   return makePacket(CMD_STOP_REAL_TIME, [readingType, 0, 0]);
 }
 
-export function readSeriesPacket(command: number, day: Date): Uint8Array {
-  const midnight = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate());
-  return makePacket(command, writeInt32LE(Math.floor(midnight / 1000)));
+// Stress and HRV pick the day with one byte: 0 is the ring's today, 1 is yesterday.
+// A heart-rate style Unix timestamp here lands on an unrelated day offset.
+export function readSeriesPacket(command: number, daysAgo: number): Uint8Array {
+  const offset = Number.isFinite(daysAgo) ? Math.min(Math.max(Math.trunc(daysAgo), 0), 255) : 0;
+  return makePacket(command, [offset]);
 }
 
 export function parseRealtime(packet: Uint8Array):
@@ -335,17 +337,27 @@ export type IntervalLog = {
   samples: IntervalSample[];
 };
 
-// Stress and HRV use the heart-rate log framing. The header's range is the minutes between slots.
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Stress and HRV pages carry no timestamp. The first data packet starts straight into 13 values,
+// and the day is the one the request named (0 is today, 1 is yesterday), counted on the ring's
+// UTC clock. The header's range is the minutes between slots, and its packet count includes itself.
 export class IntervalLogParser {
   private raw: number[] = [];
-  private timestampMs: number | null = null;
   private size = 0;
   private index = 0;
   private range = 30;
+  private readonly dayStartMs: number;
+
+  constructor(
+    private readonly daysAgo: number,
+    private readonly now: Date = new Date(),
+  ) {
+    this.dayStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - daysAgo * DAY_MS;
+  }
 
   reset(): void {
     this.raw = [];
-    this.timestampMs = null;
     this.size = 0;
     this.index = 0;
     this.range = 30;
@@ -358,29 +370,20 @@ export class IntervalLogParser {
       return { kind: 'none' };
     }
 
-    if (this.isToday() && subType === 23) {
-      const result = this.toLog();
-      this.reset();
-      return result;
-    }
-
     if (subType === 0) {
       this.size = packet[2];
       this.range = packet[3] || 30;
       this.raw = Array(this.size * 13).fill(-1);
       this.index = 0;
-      this.timestampMs = null;
+      if (this.size <= 1) {
+        this.reset();
+        return { kind: 'none' };
+      }
       return null;
     }
 
-    if (subType === 1) {
-      this.timestampMs = readInt32LE(packet, 2) * 1000;
-      for (let offset = 0; offset < 9; offset += 1) {
-        this.raw[offset] = packet[6 + offset];
-      }
-      this.index += 9;
-      return null;
-    }
+    // A data packet before its header belongs to some other transfer.
+    if (this.size === 0) return null;
 
     for (let offset = 0; offset < 13; offset += 1) {
       this.raw[this.index + offset] = packet[2 + offset];
@@ -396,35 +399,20 @@ export class IntervalLogParser {
     return null;
   }
 
-  private isToday(): boolean {
-    if (this.timestampMs === null) return false;
-    const stamp = new Date(this.timestampMs);
-    const now = new Date();
-    return (
-      stamp.getUTCFullYear() === now.getUTCFullYear() &&
-      stamp.getUTCMonth() === now.getUTCMonth() &&
-      stamp.getUTCDate() === now.getUTCDate()
-    );
-  }
-
   private toLog(): IntervalLog {
-    if (this.timestampMs === null) {
-      throw new Error('The log did not include a timestamp.');
-    }
-
-    const values = this.raw.slice();
-    if (this.isToday()) {
-      const now = new Date();
-      const slot = Math.floor((now.getUTCHours() * 60 + now.getUTCMinutes()) / this.range);
+    const slotsPerDay = Math.floor((24 * 60) / this.range);
+    const values = this.raw.slice(0, slotsPerDay);
+    // A slot the ring has not reached yet can still hold the previous day's number.
+    if (this.daysAgo === 0) {
+      const slot = Math.floor((this.now.getUTCHours() * 60 + this.now.getUTCMinutes()) / this.range);
       for (let index = slot; index < values.length; index += 1) values[index] = 0;
     }
 
-    const start = this.timestampMs;
     const samples: IntervalSample[] = [];
     values.forEach((value, index) => {
       if (value <= 0 || value >= 255) return;
       samples.push({
-        timestamp: new Date(start + index * this.range * 60 * 1000).toISOString(),
+        timestamp: new Date(this.dayStartMs + index * this.range * 60 * 1000).toISOString(),
         value,
       });
     });

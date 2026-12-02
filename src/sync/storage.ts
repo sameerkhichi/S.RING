@@ -12,6 +12,7 @@ import {
   RING_HEART_RATE_MINUTES,
   uploadModeFrom,
   wakeNoticeFrom,
+  withoutImplausibleTimes,
   type AppSettings,
   type RingChecks,
   type UploadPayload,
@@ -73,7 +74,20 @@ export async function loadQueue(): Promise<PendingUpload[]> {
   const raw = await AsyncStorage.getItem(QUEUE_KEY);
   if (!raw) return [];
   const parsed = JSON.parse(raw) as PendingUpload[];
-  return Array.isArray(parsed) ? parsed : [];
+  if (!Array.isArray(parsed)) return [];
+  // Waiting packets from the old stress reader carry samples dated 1970 through 2023.
+  return parsed.map((item) =>
+    item?.payload
+      ? {
+          ...item,
+          payload: {
+            ...item.payload,
+            stress: withoutImplausibleTimes(item.payload.stress),
+            hrv: withoutImplausibleTimes(item.payload.hrv),
+          },
+        }
+      : item,
+  );
 }
 
 export async function saveQueue(queue: PendingUpload[]): Promise<void> {
@@ -90,8 +104,8 @@ export async function loadLastPayload(): Promise<UploadPayload | null> {
     bodyTemperatureC: typeof parsed.bodyTemperatureC === 'number' ? parsed.bodyTemperatureC : null,
     vitalSpots: Array.isArray(parsed.vitalSpots) ? parsed.vitalSpots.filter(isVitalSpot) : [],
     accelerometer: isAccelSample(parsed.accelerometer) ? parsed.accelerometer : null,
-    stress: Array.isArray(parsed.stress) ? parsed.stress.filter(isMetricSample) : [],
-    hrv: Array.isArray(parsed.hrv) ? parsed.hrv.filter(isMetricSample) : [],
+    stress: Array.isArray(parsed.stress) ? withoutImplausibleTimes(parsed.stress.filter(isMetricSample)) : [],
+    hrv: Array.isArray(parsed.hrv) ? withoutImplausibleTimes(parsed.hrv.filter(isMetricSample)) : [],
     sleep: Array.isArray(parsed.sleep) ? parsed.sleep.filter(isSleepNight) : [],
   };
 }

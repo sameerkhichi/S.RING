@@ -9,6 +9,8 @@ import {
   latestHeartRate,
   latestMetric,
   latestVital,
+  keepStoredSamples,
+  mergeReadings,
   spo2HistoryDays,
   stressHistoryDays,
   stressSummary,
@@ -445,6 +447,43 @@ test('latest metric returns the newest finite sample', () => {
     ]),
     stress('2026-11-08T15:00:00.000Z', 40),
   );
+});
+
+test('samples the old stress reader dated in 2004 never win as the latest', () => {
+  const junk = stress('2004-02-03T09:12:00.000Z', 64);
+  const real = stress('2026-11-08T10:00:00.000Z', 10);
+  assert.deepEqual(latestMetric([real, junk]), real);
+  assert.equal(latestMetric([junk]), null);
+  assert.equal(
+    latestVital([{ timestamp: '2004-02-03T09:12:00.000Z', spo2: 99, bodyTemperatureC: null }], 'spo2'),
+    null,
+  );
+});
+
+test('a stored 2004 stress sample is dropped when a later download merges', () => {
+  const junk = stress('2004-02-03T09:12:00.000Z', 64);
+  const real = stress('2026-11-08T10:00:00.000Z', 10);
+  const base: UploadPayload = {
+    source: 'colmi-r09',
+    syncedAt: '2026-11-08T12:00:00.000Z',
+    ring: { id: 'ring', name: null },
+    battery: null,
+    realtimeHeartRate: null,
+    realtimeHeartRateAt: null,
+    spo2: null,
+    bodyTemperatureC: null,
+    vitalSpots: [],
+    accelerometer: null,
+    heartRate: [],
+    steps: [],
+    stress: [],
+    hrv: [],
+    sleep: [],
+    warnings: [],
+  };
+  const merged = keepStoredSamples({ ...base, stress: [junk] }, { ...base, stress: [real] });
+  assert.deepEqual(merged.stress, [real]);
+  assert.deepEqual(mergeReadings({ ...base, stress: [junk] }, { ...base, stress: [real] }, true).stress, [real]);
 });
 
 function calendarDay(date: Date, utc: boolean): string {

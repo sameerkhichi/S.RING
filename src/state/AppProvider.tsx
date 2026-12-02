@@ -125,7 +125,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => setAutoSyncStatusSink(setStatus), []);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') void flushDebugLog();
+      if (next !== 'active') {
+        void flushDebugLog();
+        return;
+      }
+      // A background wake saves its download to storage. The screen state can be older than that.
+      void Promise.all([loadLastPayload(), loadQueue()])
+        .then(([stored, storedQueue]) => {
+          if (stored) setLastPayload(stored);
+          setQueue(storedQueue);
+        })
+        .catch((error: unknown) => {
+          debugLog(error instanceof Error ? error.message : 'Could not reload the saved readings.');
+        });
     });
     return () => subscription.remove();
   }, []);

@@ -553,6 +553,19 @@ function sampleTime(timestamp: string | null | undefined): number | null {
   return Number.isFinite(time) ? time : null;
 }
 
+// An older build read the first four stress values as a Unix timestamp and saved samples
+// dated 1970 through 2023. Nothing the ring stores for this app can be older than this.
+const EARLIEST_SAMPLE_MS = Date.UTC(2024, 0, 1);
+
+export function hasPlausibleTime(sample: { timestamp: string }): boolean {
+  const time = sampleTime(sample.timestamp);
+  return time !== null && time >= EARLIEST_SAMPLE_MS;
+}
+
+export function withoutImplausibleTimes<T extends { timestamp: string }>(samples: T[] | null | undefined): T[] {
+  return (samples ?? []).filter(hasPlausibleTime);
+}
+
 // A log download leaves realtimeHeartRate empty, and a merge keeps the last probe.
 // The card has to compare that probe with the stored log instead of reading one field.
 export function latestHeartRate(
@@ -593,7 +606,7 @@ export function latestVital(
   for (const spot of spots ?? []) {
     const value = spot[field];
     const time = sampleTime(spot.timestamp);
-    if (typeof value !== 'number' || !Number.isFinite(value) || time === null) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || time === null || time < EARLIEST_SAMPLE_MS) continue;
     if (!best || time >= best.time) best = { value, timestamp: spot.timestamp, time };
   }
   return best ? { value: best.value, timestamp: best.timestamp } : null;
@@ -604,7 +617,7 @@ export function latestMetric(samples: MetricSample[] | null | undefined): Metric
   let bestTime = -Infinity;
   for (const sample of samples ?? []) {
     const time = sampleTime(sample.timestamp);
-    if (time === null || !Number.isFinite(sample.value)) continue;
+    if (time === null || time < EARLIEST_SAMPLE_MS || !Number.isFinite(sample.value)) continue;
     if (time >= bestTime) {
       best = sample;
       bestTime = time;
@@ -647,13 +660,15 @@ export function isVitalSpot(value: unknown): value is VitalSpot {
 export function keepStoredSamples(previous: UploadPayload | null, next: UploadPayload): UploadPayload {
   const vitalSpots = mergeVitalSpots([...(previous?.vitalSpots ?? []), ...(next.vitalSpots ?? [])]);
   const sleep = mergeSleepNights(previous?.sleep ?? [], next.sleep ?? []);
-  if (!previous) return { ...next, vitalSpots, sleep, stress: next.stress ?? [], hrv: next.hrv ?? [] };
+  if (!previous) {
+    return { ...next, vitalSpots, sleep, stress: withoutImplausibleTimes(next.stress), hrv: withoutImplausibleTimes(next.hrv) };
+  }
   return {
     ...next,
     heartRate: unionByTimestamp(previous.heartRate, next.heartRate),
     steps: unionByTimestamp(previous.steps, next.steps),
-    stress: unionByTimestamp(previous.stress ?? [], next.stress ?? []),
-    hrv: unionByTimestamp(previous.hrv ?? [], next.hrv ?? []),
+    stress: unionByTimestamp(withoutImplausibleTimes(previous.stress), withoutImplausibleTimes(next.stress)),
+    hrv: unionByTimestamp(withoutImplausibleTimes(previous.hrv), withoutImplausibleTimes(next.hrv)),
     vitalSpots,
     sleep,
   };
@@ -786,8 +801,12 @@ export function mergeReadings(
     accelerometer: next.accelerometer ?? previous.accelerometer,
     heartRate: keepHistory ? previous.heartRate : next.heartRate,
     steps: keepHistory ? previous.steps : next.steps,
-    stress: keepHistory ? unionByTimestamp(previous.stress ?? [], next.stress ?? []) : (next.stress ?? []),
-    hrv: keepHistory ? unionByTimestamp(previous.hrv ?? [], next.hrv ?? []) : (next.hrv ?? []),
+    stress: keepHistory
+      ? unionByTimestamp(withoutImplausibleTimes(previous.stress), withoutImplausibleTimes(next.stress))
+      : withoutImplausibleTimes(next.stress),
+    hrv: keepHistory
+      ? unionByTimestamp(withoutImplausibleTimes(previous.hrv), withoutImplausibleTimes(next.hrv))
+      : withoutImplausibleTimes(next.hrv),
     sleep: keepHistory ? previous.sleep : mergeSleepNights(previous.sleep ?? [], next.sleep ?? []),
   };
 }
