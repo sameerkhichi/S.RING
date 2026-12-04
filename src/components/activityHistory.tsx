@@ -29,7 +29,6 @@ export function ActivityHistory() {
     <MonthHistory
       days={days}
       emptyMessage="No steps saved for this month."
-      intro="Each day shows the steps, then the distance and calories. Days the phone never stored stay empty."
       onOpenDay={(key) => router.push({ pathname: '/activity-day', params: { day: key } })}
     />
   );
@@ -73,7 +72,6 @@ function DayDetail({ record }: { record: ActivityHistoryDay }) {
           </Text>
         </View>
       ))}
-      <Text style={styles.meta}>Step blocks saved on the phone, from midnight to midnight.</Text>
     </>
   );
 }

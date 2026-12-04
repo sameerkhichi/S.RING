@@ -27,7 +27,6 @@ export default function StressHistoryScreen() {
       days={days}
       emptyMessage="No daytime stress saved for this month."
       footer={(month) => <MonthScore days={history} month={month.month} year={month.year} />}
-      intro="Each day shows the daytime average, then the peak and the minimum. Days the phone never stored stay empty."
       onOpenDay={(key) => router.push({ pathname: '/stress-day', params: { day: key } })}
     />
   );

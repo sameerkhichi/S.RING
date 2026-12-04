@@ -43,7 +43,6 @@ function DayDetail({ record }: { record: StressHistoryDay }) {
       </View>
       <Text style={styles.meta}>{stressBand(record.average)}</Text>
       <StressDayPlot samples={record.samples} />
-      <Text style={styles.meta}>Daytime samples saved from the ring, from midnight to midnight.</Text>
     </>
   );
 }

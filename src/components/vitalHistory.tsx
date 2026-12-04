@@ -21,10 +21,8 @@ const VITALS: Record<
   VitalKind,
   {
     title: string;
-    intro: string;
     emptyMonth: string;
     emptyDay: string;
-    footnote: string;
     dayPath: '/heart-day' | '/oxygen-day' | '/temperature-day';
     formatPrimary: (value: number) => string;
     formatExtreme: (value: number) => string;
@@ -34,10 +32,8 @@ const VITALS: Record<
 > = {
   heart: {
     title: 'Heart rate',
-    intro: 'Each day shows the average heart rate, then the peak and the minimum. Days the phone never stored stay empty.',
     emptyMonth: 'No heart rate saved for this month.',
     emptyDay: 'No heart rate for this day.',
-    footnote: 'Heart-rate samples saved on the phone, from midnight to midnight.',
     dayPath: '/heart-day',
     formatPrimary: (value) => `${value}`,
     formatExtreme: (value) => `${value}`,
@@ -46,10 +42,8 @@ const VITALS: Record<
   },
   oxygen: {
     title: 'Blood oxygen',
-    intro: 'Each day shows the average blood oxygen, then the peak and the minimum. Days the phone never stored stay empty.',
     emptyMonth: 'No blood oxygen saved for this month.',
     emptyDay: 'No blood oxygen for this day.',
-    footnote: 'Blood-oxygen samples saved on the phone, from midnight to midnight.',
     dayPath: '/oxygen-day',
     formatPrimary: (value) => `${value}`,
     formatExtreme: (value) => `${value}`,
@@ -58,11 +52,8 @@ const VITALS: Record<
   },
   temperature: {
     title: 'Body temperature',
-    intro:
-      'Each day shows the average body temperature, then the peak and the minimum. Days the phone never stored stay empty.',
     emptyMonth: 'No body temperature saved for this month.',
     emptyDay: 'No body temperature for this day.',
-    footnote: 'Temperature samples saved on the phone, from midnight to midnight.',
     dayPath: '/temperature-day',
     formatPrimary: (value) => value.toFixed(1),
     formatExtreme: (value) => value.toFixed(1),
@@ -80,7 +71,6 @@ export function VitalHistory({ kind }: { kind: VitalKind }) {
     <MonthHistory
       days={days}
       emptyMessage={copy.emptyMonth}
-      intro={copy.intro}
       onOpenDay={(key) => router.push({ pathname: copy.dayPath, params: { day: key } })}
     />
   );
@@ -133,7 +123,6 @@ function DayDetail({
           <Text style={styles.reading}>{copy.formatSample(sample.value)}</Text>
         </View>
       ))}
-      <Text style={styles.meta}>{copy.footnote}</Text>
     </>
   );
 }

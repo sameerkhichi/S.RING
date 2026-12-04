@@ -20,13 +20,11 @@ type MonthCursor = {
 };
 
 export function MonthHistory({
-  intro,
   emptyMessage,
   days,
   onOpenDay,
   footer,
 }: {
-  intro: string;
   emptyMessage: string;
   days: HistoryCell[];
   onOpenDay: (key: string) => void;
@@ -50,7 +48,6 @@ export function MonthHistory({
 
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
-      <Text style={styles.body}>{intro}</Text>
       <View style={styles.pager}>
         <PagerButton
           accessibilityLabel="Previous year"
@@ -238,11 +235,6 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 16,
     paddingBottom: 40,
-  },
-  body: {
-    color: colors.text,
-    fontSize: 16,
-    lineHeight: 22,
   },
   meta: {
     color: colors.muted,

@@ -16,10 +16,6 @@ export default function SleepScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
-      <Text style={styles.body}>
-        Sync reads the stages stored on the ring and posts them with the rest of the reading. A cycle runs through the next REM block.
-      </Text>
-
       <Button
         disabled={busy}
         label="Sync ring"
@@ -277,11 +273,6 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 20,
     paddingBottom: 40,
-  },
-  body: {
-    color: colors.text,
-    fontSize: 16,
-    lineHeight: 22,
   },
   label: {
     color: colors.muted,
