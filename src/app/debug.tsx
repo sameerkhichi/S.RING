@@ -4,8 +4,6 @@ import { DebugLog } from '../components/debugLogView';
 import { formatDuration, latestNight } from '../components/readings';
 import { Card, colors } from '../components/ui';
 import { latestHeartRate, latestVital, type UploadPayload } from '../model';
-import { CATCHUP_HOURS } from '../sync/schedule';
-import { FEVER_C, MILD_HYPOTHERMIA_C } from '../sync/temperatureAlert';
 import { useBackgroundWake } from '../sync/wakeLog';
 import { useAppState } from '../state/AppProvider';
 
@@ -26,7 +24,7 @@ function formatReading(value: number | null | undefined, suffix = ''): string {
 
 export default function DebugScreen() {
   const lastWake = useBackgroundWake();
-  const { busy, status, settings, lastPayload } = useAppState();
+  const { busy, status, lastPayload } = useAppState();
   const newestHeartRate = latestSample(lastPayload);
   const motion = lastPayload?.accelerometer;
   const night = latestNight(lastPayload?.sleep ?? []);
@@ -68,37 +66,26 @@ export default function DebugScreen() {
         <Text style={styles.meta}>
           {lastPayload ? `Updated ${new Date(lastPayload.syncedAt).toLocaleString()}` : 'No reading yet.'}
         </Text>
-        <Text style={styles.meta}>Stored samples use UTC. Today follows the phone clock.</Text>
+        <Text style={styles.meta}>Stored samples use UTC.</Text>
       </Card>
 
       <Card>
         <Text style={styles.label}>Notes</Text>
         <View style={styles.notes}>
-          {settings.autoSync ? (
-            <>
-              <Text style={styles.body}>
-                Leave S.RING in the app switcher. The screen can be off, and another app can be in front.
-              </Text>
-              <Text style={styles.body}>
-                The ring keeps its own heart-rate interval and the blood oxygen, stress, and HRV switches. Settings at the top right reads them from the ring. A download does not write them again. S.RING does not take those readings on its own.
-              </Text>
-              <Text style={styles.body}>
-                The iPhone checks for ring data when iOS allows background activity. That depends on scheduling, settings, battery, and how the phone is used. Opening S.RING downloads when {CATCHUP_HOURS} hours have passed. Leaving the app open does not start extra sensor checks. Sleep is included. A ring battery below {settings.lowBatteryPercent}% notifies you from these checks. Body temperature notifies at {FEVER_C}°C or higher, and below {MILD_HYPOTHERMIA_C}°C.
-              </Text>
-              <Text style={styles.body}>
-                A wake sends waiting readings, then downloads from the ring when it is nearby. Settings chooses whether a notice is sent after that download is saved, after waiting readings are sent, or either. Leaving S.RING in the switcher does not promise a wake, and swiping it away can stop the next one until you open it again. The download does not wait for Wi-Fi.
-              </Text>
-              <Text style={styles.body}>
-                {lastWake
-                  ? `Last background wake ${new Date(lastWake.startedAt).toLocaleString()}. ${lastWake.note}`
-                  : 'No background wake yet.'}
-              </Text>
-            </>
-          ) : (
-            <Text style={styles.body}>
-              Automatic download is off. Turn it on in Settings at the top right. With it on, the iPhone checks for ring data when iOS allows background activity. Opening the app downloads when {CATCHUP_HOURS} hours have passed.
-            </Text>
-          )}
+          <Text style={styles.body}>
+            To ensure S.RING can download data from the ring, leave it open in the background.
+          </Text>
+          <Text style={styles.body}>
+            Note the ring follows its own frequency clock and triggers sensor readings on its own and stores them directly on the ring.
+          </Text>
+          <Text style={styles.body}>
+            Every time S.RING wakes to download data from the ring, it will also send waiting data packets to an endpoint if it is configured.
+          </Text>
+          <Text style={styles.body}>
+            {lastWake
+              ? `Last background wake: ${new Date(lastWake.startedAt).toLocaleString()}. ${wakeSavedLine(lastWake.note)}`
+              : 'No background wake yet.'}
+          </Text>
         </View>
       </Card>
 
@@ -116,6 +103,15 @@ export default function DebugScreen() {
       </Card>
     </ScrollView>
   );
+}
+
+function wakeSavedLine(note: string): string {
+  if (note === 'Saved and sent.' || note === 'Saved on Phone.') return note;
+  if (/\bSent \d|\bSynced and sent\b/i.test(note)) return 'Saved and sent.';
+  if (/saved on the phone|downloaded the ring|nothing new to send|nothing waiting|already saved/i.test(note)) {
+    return 'Saved on Phone.';
+  }
+  return note;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {

@@ -20,6 +20,13 @@ let expirationBound = false;
 
 type WakeBody = { data?: { historyDays?: number } };
 
+function backgroundWakeNote(result: { outcome: string; sent?: number; message: string }): string {
+  if (result.outcome === 'failed' || result.outcome === 'idle') {
+    return result.message || 'Background wake finished without a download.';
+  }
+  return (result.sent ?? 0) > 0 ? 'Saved and sent.' : 'Saved on Phone.';
+}
+
 function historyDaysFrom(body: WakeBody | undefined): number {
   const days = Number(body?.data?.historyDays);
   if (days === REFRESH_HISTORY_DAYS) return REFRESH_HISTORY_DAYS;
@@ -35,9 +42,9 @@ if (Platform.OS !== 'web') {
     try {
       const historyDays = historyDaysFrom(body);
       const result = await runCatchUp({ historyDays });
-      const note = result.message || 'Background wake finished without a download.';
-      await recordBackgroundWake(startedAt, note);
-      debugLog(note);
+      const detail = result.message || 'Background wake finished without a download.';
+      debugLog(detail);
+      await recordBackgroundWake(startedAt, backgroundWakeNote(result));
       const settings = await loadSettings();
       if (settings.wakeNotifications) {
         const notice = wakeNoticeBody(settings.wakeNotice, {

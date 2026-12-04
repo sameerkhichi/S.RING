@@ -112,18 +112,12 @@ export default function MotionScreen() {
   return (
     <View style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
-      <Text style={styles.body}>
-        The circle is the ring, fingertip at the top. The dot rolls toward whichever side you lower. Wave the hand,
-        curl the finger in twice for come here, hold the right or left side up for a thumb, or trace a V with the
-        fingertip for peace. Those poses are recognized on the phone. The ring's own wave stays as set in Settings.
-        The pose chips stay too. The red and green lights turn off when you stop.
-      </Text>
+      <Text style={styles.body}>EXPERIMENTAL</Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Card>
         <Level sample={sample} />
-        <Text style={styles.meta}>The dot rolls toward the low side. Top of the circle is the fingertip.</Text>
         <Text style={styles.magnitude}>{sample ? `${magnitude(sample).toFixed(2)} g total` : '—'}</Text>
-        <Text style={styles.meta}>About 1 g while the ring is still. That is gravity, already included.</Text>
+        <Text style={styles.meta}>When still, accelerometer should read roughly 1g (gravity).</Text>
         <AxisBar
           label="Along the finger"
           detail={sample ? tiltWords(ringTilt(sample).alongDeg, 'fingertip up', 'fingertip down') : 'X'}
@@ -135,9 +129,8 @@ export default function MotionScreen() {
           value={sample?.y ?? null}
         />
         <AxisBar label="Through the ring" detail={sample ? faceWords(sample.z) : 'Z'} value={sample?.z ?? null} />
-        <Text style={styles.axisLabel}>Shake</Text>
+        <Text style={styles.axisLabel}>Vibration</Text>
         <Sparkline values={history} />
-        <Text style={styles.meta}>Each bar is one sample. A still ring stays short. Shaking it makes a tall bar.</Text>
         <Text style={styles.meta}>
           PPG {ppg ?? '—'} · Optical {optical ?? '—'}
         </Text>
@@ -298,7 +291,7 @@ function AxisBar({ label, detail, value }: { label: string; detail: string; valu
 
 function Sparkline({ values }: { values: number[] }) {
   if (values.length === 0) {
-    return <Text style={styles.meta}>Shake shows up here once samples arrive.</Text>;
+    return <View style={styles.spark} />;
   }
   return (
     <View style={styles.spark}>

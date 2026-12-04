@@ -6,7 +6,6 @@ import { Button, colors } from '../components/ui';
 import { shownChecks, shownGesture, type WakeNotice } from '../model';
 import { LOW_BATTERY_MAX_PERCENT, LOW_BATTERY_MIN_PERCENT } from '../sync/batteryAlert';
 import { reportBattery } from '../sync/notifyBattery';
-import { CATCHUP_HOURS } from '../sync/schedule';
 import { useAppState } from '../state/AppProvider';
 
 const THUMB = 24;
@@ -18,7 +17,6 @@ export default function ControlsScreen() {
   const [lowBatteryPercent, setLowBatteryPercent] = useState(settings.lowBatteryPercent);
   const draggingBattery = useRef(false);
   const [liveRead, setLiveRead] = useState(false);
-  const [checkNote, setCheckNote] = useState('');
   const [gestureNote, setGestureNote] = useState('');
   const checks = shownChecks(settings);
   const gesture = shownGesture(settings);
@@ -42,15 +40,13 @@ export default function ControlsScreen() {
     if (!settings.ringId) return;
     let cancelled = false;
     void readRingFirmware()
-      .then((message) => {
+      .then(() => {
         if (cancelled) return;
         setLiveRead(true);
-        setCheckNote(message);
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (cancelled) return;
         setLiveRead(false);
-        setCheckNote(error instanceof Error ? error.message : 'The ring did not answer.');
       });
     return () => {
       cancelled = true;
@@ -76,7 +72,6 @@ export default function ControlsScreen() {
   };
 
   const noteWrite = (message: string) => {
-    setCheckNote(message);
     if (!message.includes('Saved on the phone')) setLiveRead(true);
   };
 
@@ -86,13 +81,12 @@ export default function ControlsScreen() {
 
   const writeSaved = async () => {
     try {
-      const message = pending ? await applyRingChecks() : await readRingFirmware();
+      if (pending) await applyRingChecks();
+      else await readRingFirmware();
       setLiveRead(true);
-      setCheckNote(message);
       setGestureNote('');
-    } catch (error) {
+    } catch {
       setLiveRead(false);
-      setCheckNote(error instanceof Error ? error.message : 'The ring settings were not updated.');
     }
   };
 
@@ -102,7 +96,7 @@ export default function ControlsScreen() {
         <View style={styles.rowText}>
           <Text style={styles.label}>Automatic background sync</Text>
           <Text style={styles.body}>
-            S.RING checks for ring data when iOS allows background activity. That depends on scheduling, settings, battery, and how the phone is used. A wake sends waiting readings, then downloads from the ring when it is nearby. Opening the app downloads when {CATCHUP_HOURS} hours have passed. Leaving the app open does not start extra sensor checks. Leaving it in the switcher does not promise a wake, and swiping it away can stop the next one until you open it again. The download does not wait for Wi-Fi. A download reads the stored record and does not change the ring's settings.
+            S.RING checks for ring data when iOS allows background activity. S.RING will automatically download data from the ring, store it, and send it if an endpoint is configured.
           </Text>
         </View>
         <Switch
@@ -117,9 +111,6 @@ export default function ControlsScreen() {
       <View style={styles.row}>
         <View style={styles.rowText}>
           <Text style={styles.label}>Wake notifications</Text>
-          <Text style={styles.body}>
-            A notice is sent after a wake saves a download from the ring, after it sends waiting readings, or either. This switch turns those notices off. Battery and temperature alerts stay on.
-          </Text>
         </View>
         <Switch
           accessibilityLabel="Wake notifications"
@@ -145,8 +136,6 @@ export default function ControlsScreen() {
           );
         })}
       </View>
-      <Text style={styles.body}>{wakeNoticeLine(settings.wakeNotice)}</Text>
-
       <Text style={styles.label}>Battery</Text>
       <Text style={styles.batteryValue}>{lowBatteryPercent}%</Text>
       <BatteryLevelSlider
@@ -161,40 +150,30 @@ export default function ControlsScreen() {
         <Text style={styles.scaleLabel}>{LOW_BATTERY_MIN_PERCENT}%</Text>
         <Text style={styles.scaleLabel}>{LOW_BATTERY_MAX_PERCENT}%</Text>
       </View>
-      <Text style={styles.body}>
-        Warns when the ring battery crosses below {lowBatteryPercent}%. The slider sets that level, from {LOW_BATTERY_MIN_PERCENT}% to {LOW_BATTERY_MAX_PERCENT}%.
-      </Text>
 
-      <Text style={styles.label}>Factory gesture control</Text>
-      {gesture === null ? (
-        <Text style={styles.body}>
-          {settings.firmware.readAt
-            ? 'The ring did not answer. Gesture control was left as it is.'
-            : 'Gesture control has not been read from the ring yet.'}
-        </Text>
-      ) : (
-        <CheckRow
-          disabled={busy}
-          label="Factory gesture control"
-          onValueChange={(value) => {
-            void writeRingField('gesture', { enabled: value }).then((message) => {
-            setGestureNote(message);
-            if (!message.includes('Saved on the phone')) setLiveRead(true);
-          });
-          }}
-          value={gesture}
-        />
+      {gesture === null ? null : (
+        <>
+          <Text style={styles.label}>Factory gesture control</Text>
+          <CheckRow
+            disabled={busy}
+            label="Factory gesture control"
+            onValueChange={(value) => {
+              void writeRingField('gesture', { enabled: value }).then((message) => {
+                setGestureNote(message);
+                if (!message.includes('Saved on the phone')) setLiveRead(true);
+              });
+            }}
+            value={gesture}
+          />
+          <Text style={styles.body}>
+            This switch is the on/off saved on the ring. If you need to change it, do it through QRing. That functionality is coming soon.
+          </Text>
+          {gestureNote ? <Text style={styles.body}>{gestureNote}</Text> : null}
+        </>
       )}
-      <Text style={styles.body}>
-        This switch is the on/off saved on the ring. If you need to change it, do it through QRing. That functionality is coming soon.
-      </Text>
-      {gestureNote ? <Text style={styles.body}>{gestureNote}</Text> : null}
 
       <Text style={styles.label}>Ring frequency checks</Text>
       <Text style={styles.body}>{firmwareLabel(settings.firmware.readAt, liveRead, pending)}</Text>
-      <Text style={styles.body}>
-        Heart rate, blood oxygen, stress, and HRV are stored on the ring.
-      </Text>
       <CheckRow
         disabled={busy}
         label="Heart rate"
@@ -226,9 +205,6 @@ export default function ControlsScreen() {
       {HEART_RATE_INTERVALS.every((minutes) => minutes !== checks.heartRateMinutes) ? (
         <Text style={styles.body}>The ring last reported {checks.heartRateMinutes} minutes.</Text>
       ) : null}
-      <Text style={styles.body}>
-        Five minutes fills every stored heart-rate slot. Fifteen, thirty, and sixty are the other choices. Fifteen is the cadence often seen on an R09.
-      </Text>
       <CheckRow disabled={busy} label="Blood oxygen" onValueChange={(value) => changeCheck('spo2', value)} value={checks.spo2} />
       <CheckRow disabled={busy} label="Stress" onValueChange={(value) => changeCheck('stress', value)} value={checks.stress} />
       {hrvUnanswered ? (
@@ -237,12 +213,11 @@ export default function ControlsScreen() {
         <CheckRow disabled={busy} label="HRV" onValueChange={(value) => changeCheck('hrv', value)} value={checks.hrv} />
       )}
       <Text style={styles.body}>
-        Blood oxygen, stress, and HRV have no interval here. The firmware picks the cadence. Stress is about every 30 minutes, HRV about every 60, blood oxygen about hourly, and skin temperature about every 30. Those are observed values, not settings.
+        These sensors cannot have their frequency changed and are fixed by the ring itself. Blood oxygen and HRV are taken hourly, stress and body temperature are taken every half hour.
       </Text>
-      {checkNote ? <Text style={styles.body}>{checkNote}</Text> : null}
       <Button
         disabled={busy}
-        label={pending ? 'Write changes to the ring' : 'Read from ring'}
+        label={pending ? 'Write changes to the ring' : 'Read Stored Ring Settings.'}
         onPress={() => void writeSaved()}
         tone="secondary"
       />
@@ -255,12 +230,6 @@ const WAKE_NOTICES: { value: WakeNotice; label: string }[] = [
   { value: 'sent', label: 'Sent' },
   { value: 'either', label: 'Either' },
 ];
-
-function wakeNoticeLine(choice: WakeNotice): string {
-  if (choice === 'download') return 'Notifies when a wake saves a download from the ring.';
-  if (choice === 'sent') return 'Notifies when a wake sends at least one waiting reading.';
-  return 'Notifies when a wake saves a download, sends waiting readings, or both.';
-}
 
 function BatteryLevelSlider({
   value,
