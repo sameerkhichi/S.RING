@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { batteryAlertCopy, LOW_BATTERY_REMIND_MS, nextBatteryNotice, type BatteryNotice } from './batteryAlert';
+import { defaultSettings } from '../model';
+import {
+  batteryAlertCopy,
+  batteryThresholdFrom,
+  LOW_BATTERY_PERCENT,
+  LOW_BATTERY_REMIND_MS,
+  nextBatteryNotice,
+  type BatteryNotice,
+} from './batteryAlert';
 
 const now = Date.parse('2026-11-07T12:00:00.000Z');
 
@@ -64,6 +72,27 @@ test('the same low level waits out the reminder, and a drop notifies immediately
   );
   assert.equal(reminded.notify, true);
   assert.equal(reminded.next?.level, 14);
+});
+
+test('a chosen level warns only after the ring crosses under it', () => {
+  const low = nextBatteryNotice({ level: 29, charging: false }, null, now, 30);
+  assert.equal(low.notify, true);
+  assert.equal(low.next?.level, 29);
+
+  assert.deepEqual(nextBatteryNotice({ level: 30, charging: false }, notice(20, 10), now, 30), {
+    notify: false,
+    next: null,
+  });
+});
+
+test('a stored battery level stays inside the slider range', () => {
+  assert.equal(defaultSettings.lowBatteryPercent, LOW_BATTERY_PERCENT);
+  assert.equal(batteryThresholdFrom(undefined), 15);
+  assert.equal(batteryThresholdFrom('20'), 15);
+  assert.equal(batteryThresholdFrom(14.6), 15);
+  assert.equal(batteryThresholdFrom(3), 5);
+  assert.equal(batteryThresholdFrom(90), 50);
+  assert.equal(batteryThresholdFrom(22), 22);
 });
 
 test('a rise that is still below 15% keeps the lower notice until the reminder', () => {

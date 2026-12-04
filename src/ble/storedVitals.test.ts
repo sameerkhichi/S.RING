@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseStoredSpo2, parseStoredTemperature, STORED_SPO2, STORED_TEMPERATURE } from './storedVitals';
+import {
+  parseStoredSpo2,
+  parseStoredTemperature,
+  STORED_SPO2,
+  STORED_TEMPERATURE,
+  storedDayRequest,
+} from './storedVitals';
 
 const now = new Date(Date.UTC(2026, 10, 8, 15, 0, 0));
 
@@ -53,4 +59,23 @@ test('a short blood-oxygen day keeps the filled half hour', () => {
 
 test('a sleep packet is not read as stored blood oxygen', () => {
   assert.throws(() => parseStoredSpo2(series(0x27, [0, 0x1e]), now), /Blood oxygen/);
+});
+
+test('temperature asks for one day at a time', () => {
+  assert.deepEqual(Array.from(storedDayRequest(STORED_TEMPERATURE, 2)), [0xbc, 0x25, 0x01, 0x00, 0x3e, 0x81, 0x02]);
+  assert.equal(storedDayRequest(STORED_TEMPERATURE, 0)[6], 0);
+});
+
+test('blood oxygen days are hourly min and max, including today', () => {
+  const today = Array(48).fill(0);
+  today[30] = 95;
+  today[31] = 97;
+  const older = Array(48).fill(0);
+  older[0] = 96;
+  older[1] = 98;
+  const spots = parseStoredSpo2(series(STORED_SPO2, [2, ...older, 1, ...Array(48).fill(0), 0, ...today]), now);
+  assert.deepEqual(spots, [
+    { timestamp: '2026-11-06T00:00:00.000Z', spo2: 98, bodyTemperatureC: null },
+    { timestamp: '2026-11-08T15:00:00.000Z', spo2: 97, bodyTemperatureC: null },
+  ]);
 });

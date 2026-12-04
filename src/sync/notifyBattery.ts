@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { debugLog } from '../ble/debugLog';
 import type { BatteryReading } from '../model';
-import { batteryAlertCopy, nextBatteryNotice, type BatteryNotice } from './batteryAlert';
+import { batteryAlertCopy, LOW_BATTERY_PERCENT, nextBatteryNotice, type BatteryNotice } from './batteryAlert';
 import { nextTemperatureNotice, temperatureAlertCopy, type TemperatureNotice } from './temperatureAlert';
 
 const NOTICE_KEY = 'blescraper.batteryNotice';
@@ -65,8 +65,8 @@ export async function notifyBackgroundWake(startedAt: Date, body: string): Promi
   }
 }
 
-export function reportBattery(battery: BatteryReading | null): Promise<void> {
-  return enqueueDelivery(() => deliverBatteryAlert(battery));
+export function reportBattery(battery: BatteryReading | null, threshold = LOW_BATTERY_PERCENT): Promise<void> {
+  return enqueueDelivery(() => deliverBatteryAlert(battery, threshold));
 }
 
 export function reportTemperature(celsius: number | null): Promise<void> {
@@ -82,10 +82,10 @@ function enqueueDelivery(deliver: () => Promise<void>): Promise<void> {
   return run;
 }
 
-async function deliverBatteryAlert(battery: BatteryReading | null): Promise<void> {
+async function deliverBatteryAlert(battery: BatteryReading | null, threshold: number): Promise<void> {
   try {
     const previous = await loadNotice();
-    const decision = nextBatteryNotice(battery, previous, Date.now());
+    const decision = nextBatteryNotice(battery, previous, Date.now(), threshold);
     if (!decision.notify || !battery) {
       if (!sameNotice(previous, decision.next)) await saveNotice(decision.next);
       return;

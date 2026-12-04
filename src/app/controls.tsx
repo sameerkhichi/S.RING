@@ -1,16 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { HEART_RATE_INTERVALS, hasPendingFirmware } from '../ble/ringSettings';
 import { Button, colors } from '../components/ui';
 import { shownChecks, shownGesture, type WakeNotice } from '../model';
+import { LOW_BATTERY_MAX_PERCENT, LOW_BATTERY_MIN_PERCENT } from '../sync/batteryAlert';
+import { reportBattery } from '../sync/notifyBattery';
 import { CATCHUP_HOURS } from '../sync/schedule';
 import { useAppState } from '../state/AppProvider';
 
+const THUMB = 24;
+
 export default function ControlsScreen() {
-  const { busy, settings, saveAppSettings, readRingFirmware, writeRingField, applyRingChecks } = useAppState();
+  const { busy, settings, lastPayload, saveAppSettings, readRingFirmware, writeRingField, applyRingChecks } = useAppState();
   const [autoSync, setAutoSync] = useState(settings.autoSync);
   const [wakeNotifications, setWakeNotifications] = useState(settings.wakeNotifications);
+  const [lowBatteryPercent, setLowBatteryPercent] = useState(settings.lowBatteryPercent);
+  const draggingBattery = useRef(false);
   const [liveRead, setLiveRead] = useState(false);
   const [checkNote, setCheckNote] = useState('');
   const [gestureNote, setGestureNote] = useState('');
@@ -26,6 +32,11 @@ export default function ControlsScreen() {
   useEffect(() => {
     setWakeNotifications(settings.wakeNotifications);
   }, [settings.wakeNotifications]);
+
+  useEffect(() => {
+    if (draggingBattery.current) return;
+    setLowBatteryPercent(settings.lowBatteryPercent);
+  }, [settings.lowBatteryPercent]);
 
   useEffect(() => {
     if (!settings.ringId) return;
@@ -54,6 +65,14 @@ export default function ControlsScreen() {
   const toggleWakeNotifications = (value: boolean) => {
     setWakeNotifications(value);
     void saveAppSettings({ ...settings, wakeNotifications: value });
+  };
+
+  const commitLowBattery = (percent: number) => {
+    setLowBatteryPercent(percent);
+    if (percent === settings.lowBatteryPercent) return;
+    void saveAppSettings({ ...settings, lowBatteryPercent: percent }).then(() =>
+      reportBattery(lastPayload?.battery ?? null, percent),
+    );
   };
 
   const noteWrite = (message: string) => {
@@ -127,6 +146,24 @@ export default function ControlsScreen() {
         })}
       </View>
       <Text style={styles.body}>{wakeNoticeLine(settings.wakeNotice)}</Text>
+
+      <Text style={styles.label}>Battery</Text>
+      <Text style={styles.batteryValue}>{lowBatteryPercent}%</Text>
+      <BatteryLevelSlider
+        onChange={setLowBatteryPercent}
+        onCommit={commitLowBattery}
+        onDragging={(dragging) => {
+          draggingBattery.current = dragging;
+        }}
+        value={lowBatteryPercent}
+      />
+      <View style={styles.sliderScale}>
+        <Text style={styles.scaleLabel}>{LOW_BATTERY_MIN_PERCENT}%</Text>
+        <Text style={styles.scaleLabel}>{LOW_BATTERY_MAX_PERCENT}%</Text>
+      </View>
+      <Text style={styles.body}>
+        Warns when the ring battery crosses below {lowBatteryPercent}%. The slider sets that level, from {LOW_BATTERY_MIN_PERCENT}% to {LOW_BATTERY_MAX_PERCENT}%.
+      </Text>
 
       <Text style={styles.label}>Factory gesture control</Text>
       {gesture === null ? (
@@ -225,6 +262,77 @@ function wakeNoticeLine(choice: WakeNotice): string {
   return 'Notifies when a wake saves a download, sends waiting readings, or both.';
 }
 
+function BatteryLevelSlider({
+  value,
+  onChange,
+  onCommit,
+  onDragging,
+}: {
+  value: number;
+  onChange: (percent: number) => void;
+  onCommit: (percent: number) => void;
+  onDragging: (dragging: boolean) => void;
+}) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const span = LOW_BATTERY_MAX_PERCENT - LOW_BATTERY_MIN_PERCENT;
+  const fraction = (value - LOW_BATTERY_MIN_PERCENT) / span;
+  const travel = Math.max(1, trackWidth - THUMB);
+
+  const percentFromX = (locationX: number) => {
+    if (trackWidth <= THUMB) return value;
+    const x = Math.min(travel, Math.max(0, locationX - THUMB / 2));
+    return LOW_BATTERY_MIN_PERCENT + Math.round((x / travel) * span);
+  };
+
+  const step = (delta: number) => {
+    const next = Math.min(LOW_BATTERY_MAX_PERCENT, Math.max(LOW_BATTERY_MIN_PERCENT, value + delta));
+    onChange(next);
+    onCommit(next);
+  };
+
+  return (
+    <View
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      accessibilityLabel="Battery warning level"
+      accessibilityRole="adjustable"
+      accessibilityValue={{
+        min: LOW_BATTERY_MIN_PERCENT,
+        max: LOW_BATTERY_MAX_PERCENT,
+        now: value,
+        text: `${value} percent`,
+      }}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'increment') step(1);
+        if (event.nativeEvent.actionName === 'decrement') step(-1);
+      }}
+      onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+      onMoveShouldSetResponder={() => true}
+      onMoveShouldSetResponderCapture={() => true}
+      onResponderGrant={() => onDragging(true)}
+      onResponderMove={(event) => onChange(percentFromX(event.nativeEvent.locationX))}
+      onResponderRelease={(event) => {
+        onDragging(false);
+        const next = percentFromX(event.nativeEvent.locationX);
+        onChange(next);
+        onCommit(next);
+      }}
+      onResponderTerminate={() => {
+        onDragging(false);
+        onCommit(value);
+      }}
+      onResponderTerminationRequest={() => false}
+      onStartShouldSetResponder={() => true}
+      onStartShouldSetResponderCapture={() => true}
+      style={styles.slider}
+    >
+      <View style={styles.sliderTrack}>
+        <View style={[styles.sliderFill, { width: trackWidth === 0 ? 0 : fraction * travel + THUMB / 2 }]} />
+      </View>
+      <View pointerEvents="none" style={[styles.sliderThumb, { left: fraction * travel }]} />
+    </View>
+  );
+}
+
 function firmwareLabel(readAt: string | null, live: boolean, pending: boolean): string {
   if (!readAt) return 'Not read from the ring yet.';
   const when = new Date(readAt).toLocaleString();
@@ -312,5 +420,40 @@ const styles = StyleSheet.create({
   },
   intervalLabelSelected: {
     color: colors.accentText,
+  },
+  batteryValue: {
+    color: colors.text,
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  slider: {
+    height: 44,
+    justifyContent: 'center',
+  },
+  sliderTrack: {
+    backgroundColor: colors.line,
+    borderRadius: 999,
+    height: 6,
+    overflow: 'hidden',
+  },
+  sliderFill: {
+    backgroundColor: colors.accent,
+    height: 6,
+  },
+  sliderThumb: {
+    backgroundColor: colors.text,
+    borderRadius: THUMB / 2,
+    height: THUMB,
+    position: 'absolute',
+    top: 10,
+    width: THUMB,
+  },
+  sliderScale: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  scaleLabel: {
+    color: colors.muted,
+    fontSize: 13,
   },
 });

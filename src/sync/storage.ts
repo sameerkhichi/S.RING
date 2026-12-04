@@ -18,6 +18,7 @@ import {
   type UploadPayload,
 } from '../model';
 import type { PendingUpload } from './queue';
+import { batteryThresholdFrom } from './batteryAlert';
 import { reportBattery, reportTemperature } from './notifyBattery';
 import { emptyAutoSyncState, type AutoSyncState } from './schedule';
 
@@ -44,6 +45,7 @@ export async function loadSettings(): Promise<AppSettings> {
     processedWindow: processedWindowFrom(parsed.processedWindow),
     wakeNotifications: typeof parsed.wakeNotifications === 'boolean' ? parsed.wakeNotifications : true,
     wakeNotice: wakeNoticeFrom(parsed.wakeNotice),
+    lowBatteryPercent: batteryThresholdFrom(parsed.lowBatteryPercent),
   };
 }
 
@@ -112,7 +114,8 @@ export async function loadLastPayload(): Promise<UploadPayload | null> {
 
 export async function saveLastPayload(payload: UploadPayload): Promise<void> {
   await AsyncStorage.setItem(LAST_KEY, JSON.stringify(payload));
-  await reportBattery(payload.battery);
+  const settings = await loadSettings();
+  await reportBattery(payload.battery, settings.lowBatteryPercent);
   await reportTemperature(payload.bodyTemperatureC);
 }
 

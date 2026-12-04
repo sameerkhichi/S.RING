@@ -7,23 +7,38 @@ export const STORED_TEMPERATURE = 0x25;
 
 const SLOTS_PER_DAY = 48;
 const SLOT_MINUTES = 30;
+const HOURS_PER_DAY = 24;
 const DAY_HEADER = 2;
 const PAIR_DAY_BYTES = DAY_HEADER + SLOTS_PER_DAY * 2;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Same 7-byte shape the ring already answers for sleep.
+// Sleep and blood oxygen answer this. The last byte is not a day.
 export function storedSeriesRequest(type: number): Uint8Array {
   return Uint8Array.of(BIG_DATA_MAGIC, type, 0x01, 0x00, 0xff, 0x00, 0xff);
 }
 
+// Temperature answers one day. The last byte is that day: 0 is today, 1 is yesterday.
+// The checksum is CRC-16/MODBUS over that byte. BC 25 01 00 3E 81 02 asks for two days ago.
+export function storedDayRequest(type: number, daysAgo: number): Uint8Array {
+  const day = Math.min(Math.max(Math.trunc(daysAgo) || 0, 0), 255);
+  const crc = crc16Modbus(day);
+  return Uint8Array.of(BIG_DATA_MAGIC, type, 0x01, 0x00, crc & 0xff, (crc >> 8) & 0xff, day);
+}
+
 export function parseStoredSpo2(packet: Uint8Array, now: Date): VitalSpot[] {
   const payload = seriesPayload(packet, STORED_SPO2, 'Blood oxygen packet was not a stored record.');
-  if (payload.length >= PAIR_DAY_BYTES && payload.length % PAIR_DAY_BYTES === 0) {
-    return parsePairDays(payload, now);
+  // A half-hour record carries the 30-minute marker. The ring's current record does not:
+  // one days-ago byte and then 24 hourly min/max pairs, several days back to back.
+  if (payload[1] === SLOT_MINUTES) {
+    if (payload.length >= PAIR_DAY_BYTES && payload.length % PAIR_DAY_BYTES === 0) {
+      return parsePairDays(payload, now);
+    }
+    return parseSingleDays(payload, now, (raw) => {
+      if (!isPlausibleSpo2(raw)) return null;
+      return { spo2: raw, bodyTemperatureC: null };
+    });
   }
-  return parseSingleDays(payload, now, (raw) => {
-    if (!isPlausibleSpo2(raw)) return null;
-    return { spo2: raw, bodyTemperatureC: null };
-  });
+  return parseHourlySpo2(payload, now);
 }
 
 export function parseStoredTemperature(packet: Uint8Array, now: Date): VitalSpot[] {
@@ -93,6 +108,43 @@ function parsePairDays(payload: Uint8Array, now: Date): VitalSpot[] {
     if (available < SLOTS_PER_DAY) break;
   }
   return spots;
+}
+
+function parseHourlySpo2(payload: Uint8Array, now: Date): VitalSpot[] {
+  const spots: VitalSpot[] = [];
+  let offset = 0;
+  while (offset < payload.length) {
+    const daysAgo = payload[offset] ?? 0;
+    const midnight = utcMidnight(now) - daysAgo * DAY_MS;
+    offset += 1;
+    const hours = Math.min(HOURS_PER_DAY, Math.floor((payload.length - offset) / 2));
+    if (hours < 1) break;
+    for (let hour = 0; hour < hours; hour += 1) {
+      const min = payload[offset + hour * 2] ?? 0;
+      const max = payload[offset + hour * 2 + 1] ?? 0;
+      const spo2 = isPlausibleSpo2(max) ? max : isPlausibleSpo2(min) ? min : null;
+      if (spo2 === null) continue;
+      spots.push({
+        timestamp: new Date(midnight + hour * 60 * 60 * 1000).toISOString(),
+        spo2,
+        bodyTemperatureC: null,
+      });
+    }
+    offset += hours * 2;
+    if (hours < HOURS_PER_DAY) break;
+  }
+  return spots;
+}
+
+function crc16Modbus(byte: number): number {
+  let crc = 0xffff;
+  crc ^= byte & 0xff;
+  for (let bit = 0; bit < 8; bit += 1) {
+    const odd = crc & 1;
+    crc >>>= 1;
+    if (odd) crc ^= 0xa001;
+  }
+  return crc & 0xffff;
 }
 
 function utcMidnight(now: Date): number {

@@ -171,7 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         await ensureNotificationPermission(true);
         if (!cancelled) {
-          await reportBattery(storedLast?.battery ?? null);
+          await reportBattery(storedLast?.battery ?? null, storedSettings.lowBatteryPercent);
           await reportTemperature(storedLast?.bodyTemperatureC ?? null);
         }
       } catch (error) {

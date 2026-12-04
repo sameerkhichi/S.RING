@@ -71,7 +71,14 @@ import {
   parseSleepPacket,
   sleepRequestPacket,
 } from './sleep';
-import { parseStoredSpo2, parseStoredTemperature, STORED_SPO2, STORED_TEMPERATURE, storedSeriesRequest } from './storedVitals';
+import {
+  parseStoredSpo2,
+  parseStoredTemperature,
+  STORED_SPO2,
+  STORED_TEMPERATURE,
+  storedDayRequest,
+  storedSeriesRequest,
+} from './storedVitals';
 
 const HISTORY_TIMEOUT_MS = 15000;
 const SERIES_TIMEOUT_MS = 8000;
@@ -413,10 +420,26 @@ export class RingClient {
     });
   }
 
-  async getStoredTemperature(now = new Date()): Promise<VitalSpot[]> {
+  async getStoredTemperature(now = new Date(), days = 7): Promise<VitalSpot[]> {
     return this.run(async () => {
-      const packet = await this.readBigData(storedSeriesRequest(STORED_TEMPERATURE), HISTORY_TIMEOUT_MS, 'Temperature');
-      return parseStoredTemperature(packet, now);
+      const spots: VitalSpot[] = [];
+      const count = Math.min(Math.max(Math.trunc(days) || 1, 1), 7);
+      // Today first. The ring answers one day per request, and an empty day is a short packet.
+      for (let daysAgo = 0; daysAgo < count; daysAgo += 1) {
+        try {
+          const packet = await this.readBigData(
+            storedDayRequest(STORED_TEMPERATURE, daysAgo),
+            HISTORY_TIMEOUT_MS,
+            'Temperature',
+          );
+          spots.push(...parseStoredTemperature(packet, now));
+        } catch (error) {
+          if (daysAgo === 0) throw error;
+          debugLog(error instanceof Error ? error.message : 'The ring did not return an older temperature day.');
+          break;
+        }
+      }
+      return spots;
     });
   }
 

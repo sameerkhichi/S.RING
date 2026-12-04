@@ -145,7 +145,7 @@ export async function collectRing(
     }
     try {
       report(onStatus, 'Reading stored temperature');
-      vitalSpots.push(...(await client.getStoredTemperature(takenAt)));
+      vitalSpots.push(...(await client.getStoredTemperature(takenAt, STORED_DAYS)));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The ring did not return stored temperature.';
       warnings.push(message);

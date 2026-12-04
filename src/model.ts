@@ -60,6 +60,7 @@ export type AppSettings = {
   processedWindow: ProcessedWindow;
   wakeNotifications: boolean;
   wakeNotice: WakeNotice;
+  lowBatteryPercent: number;
 };
 
 export type BatteryReading = {
@@ -855,6 +856,7 @@ export const defaultSettings: AppSettings = {
   processedWindow: 'all',
   wakeNotifications: true,
   wakeNotice: 'either',
+  lowBatteryPercent: 15,
 };
 
 export function checksFromFirmware(previous: RingChecks, read: FirmwareRead): RingChecks {
