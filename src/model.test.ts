@@ -14,6 +14,7 @@ import {
   mergeReadings,
   spo2HistoryDays,
   stressHistoryDays,
+  stressMonthScore,
   stressSummary,
   temperatureHistoryDays,
   type HeartRateSample,
@@ -212,6 +213,23 @@ test('stress history keeps daytime samples and reports average, peak, and minimu
     days[1].samples.map((sample) => sample.value),
     [10, 20, 40, 80, 90],
   );
+});
+
+test('stress month score averages the days in that month and leaves the others out', () => {
+  const days = stressHistoryDays(
+    [
+      stress(localIso(2026, 11, 3, 10), 20),
+      stress(localIso(2026, 11, 3, 16), 40),
+      stress(localIso(2026, 11, 18, 12), 80),
+      stress(localIso(2026, 12, 2, 12), 10),
+      stress(localIso(2026, 11, 9, 2), 99),
+    ],
+    [night(localIso(2026, 11, 8, 23), localIso(2026, 11, 9, 7))],
+  );
+
+  assert.deepEqual(stressMonthScore(days, 2026, 10), { average: 55, band: 'Moderate' });
+  assert.deepEqual(stressMonthScore(days, 2026, 11), { average: 10, band: 'Relaxed' });
+  assert.equal(stressMonthScore(days, 2026, 9), null);
 });
 
 test('heart rate history groups the local day and drops empty slots', () => {

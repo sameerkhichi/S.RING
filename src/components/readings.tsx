@@ -183,7 +183,6 @@ export function StressPanel({
   const value = live ?? reading?.value ?? summary.current?.value ?? null;
   const band =
     live !== null ? stressBand(live) : reading ? stressBand(reading.value) : (summary.current?.band ?? null);
-  const baselines = baselineLine(summary);
 
   return (
     <View style={styles.block}>
@@ -223,7 +222,6 @@ export function StressPanel({
           {`Relaxed ${summary.distribution.Relaxed}% · Low ${summary.distribution.Low}% · Moderate ${summary.distribution.Moderate}% · High ${summary.distribution.High}%`}
         </Text>
       )}
-      {baselines ? <Text style={styles.meta}>{baselines}</Text> : null}
       <Text style={styles.meta}>
         {summary.overnight === null ? 'No overnight reading.' : `Overnight ${summary.overnight}`}
       </Text>
@@ -329,19 +327,6 @@ function hourLabel(hour: number): string {
   if (hour === 12) return '12p';
   if (hour < 12) return `${hour}a`;
   return `${hour - 12}p`;
-}
-
-function baselineLine(summary: StressSummary): string | null {
-  const parts: string[] = [];
-  if (summary.week) {
-    const label = summary.week.days >= 7 ? '7-day' : `${summary.week.days}-day`;
-    parts.push(`${label} ${summary.week.value}`);
-  }
-  if (summary.month) {
-    const label = summary.month.days >= 30 ? '30-day' : `${summary.month.days}-day`;
-    parts.push(`${label} ${summary.month.value}`);
-  }
-  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 export function HeartRateChart({

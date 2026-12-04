@@ -224,6 +224,20 @@ export function stressHistoryDays(samples: MetricSample[], sleep: SleepNight[]):
     });
 }
 
+export type StressMonthScore = {
+  average: number;
+  band: StressBand;
+};
+
+// Each stored day counts once, so a day with more readings does not outweigh a quieter one.
+export function stressMonthScore(days: StressHistoryDay[], year: number, month: number): StressMonthScore | null {
+  const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+  const picked = days.filter((day) => day.key.startsWith(prefix));
+  if (picked.length === 0) return null;
+  const average = Math.round(mean(picked.map((day) => day.average)));
+  return { average, band: stressBand(average) };
+}
+
 export type ReadingHistoryDay = {
   key: string;
   average: number;

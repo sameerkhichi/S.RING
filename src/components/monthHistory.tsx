@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { stressDayKey } from '../model';
@@ -24,11 +24,13 @@ export function MonthHistory({
   emptyMessage,
   days,
   onOpenDay,
+  footer,
 }: {
   intro: string;
   emptyMessage: string;
   days: HistoryCell[];
   onOpenDay: (key: string) => void;
+  footer?: (month: MonthCursor) => ReactNode;
 }) {
   const [cursor, setCursor] = useState<MonthCursor>(() => monthOf(new Date()));
   const now = new Date();
@@ -97,7 +99,7 @@ export function MonthHistory({
           );
         })}
       </View>
-      {monthHasSamples ? null : <Text style={styles.meta}>{emptyMessage}</Text>}
+      {monthHasSamples ? footer?.({ year: cursor.year, month: cursor.month }) : <Text style={styles.meta}>{emptyMessage}</Text>}
     </ScrollView>
   );
 }
