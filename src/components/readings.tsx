@@ -25,6 +25,7 @@ import {
 } from '../sync/temperatureAlert';
 import { debtForNight, scoreSleepNight, sleepDebtLabel } from '../sleepScore';
 import { goalProgress, type GoalKind } from '../sync/goalAlert';
+import { HeartIcon } from './icons';
 import { HEART_MAX, HEART_MIN, HEART_TICKS, STRESS_TICKS, TimeChart } from './timeChart';
 import { colors } from './ui';
 
@@ -113,7 +114,6 @@ export function ActivityChart({
   sleep = [],
   stepGoal,
   calorieGoal,
-  updatedAt,
   onEditGoal,
   onOpenSleep,
   onOpenStress,
@@ -123,7 +123,6 @@ export function ActivityChart({
   sleep?: SleepNight[];
   stepGoal: number;
   calorieGoal: number;
-  updatedAt: string | null;
   onEditGoal: (kind: GoalKind) => void;
   onOpenSleep: () => void;
   onOpenStress: () => void;
@@ -137,12 +136,9 @@ export function ActivityChart({
 
   return (
     <View style={styles.activityBlock}>
-      <View style={styles.activityHeader}>
-        <Text style={styles.label}>Today</Text>
-        <Text style={styles.updated}>{formatUpdated(updatedAt) ?? 'Not updated today'}</Text>
-      </View>
       <View style={styles.activityRow}>
         <GoalRing
+          color={colors.activity}
           detail={formatDistance(today.distanceMeters)}
           goal={stepGoal}
           label="Steps"
@@ -150,6 +146,7 @@ export function ActivityChart({
           value={Math.round(today.steps)}
         />
         <GoalRing
+          color={colors.calories}
           detail="kcal burned"
           goal={calorieGoal}
           label="Calories"
@@ -188,17 +185,19 @@ function GoalRing({
   goal,
   label,
   detail,
+  color: baseColor,
   onPress,
 }: {
   value: number;
   goal: number;
   label: string;
   detail: string;
+  color: string;
   onPress: () => void;
 }) {
   const progress = goalProgress(value, goal);
   const done = progress >= 1;
-  const color = done ? colors.ok : colors.accent;
+  const color = done ? colors.ok : baseColor;
   const animated = useRef(new Animated.Value(progress)).current;
   const previous = useRef(progress);
 
@@ -329,7 +328,7 @@ export function StressPanel({
       {series.length === 0 ? (
         <Text style={styles.meta}>{points ? 'No stress yet today.' : 'No daytime stress yet.'}</Text>
       ) : (
-        <TimeChart label="Stress" max={100} min={0} samples={series} ticks={STRESS_TICKS} />
+        <TimeChart color={colors.stress} label="Stress" max={100} min={0} samples={series} ticks={STRESS_TICKS} />
       )}
       <View style={styles.summaryRow}>
         <View style={styles.summaryStat}>
@@ -364,7 +363,16 @@ export function StressPanel({
 }
 
 export function StressDayPlot({ samples }: { samples: MetricSample[] }) {
-  return <TimeChart label="Stress over the day" max={100} min={0} samples={samples} ticks={STRESS_TICKS} />;
+  return (
+    <TimeChart
+      color={colors.stress}
+      label="Stress over the day"
+      max={100}
+      min={0}
+      samples={samples}
+      ticks={STRESS_TICKS}
+    />
+  );
 }
 
 export function HeartRateChart({
@@ -389,6 +397,7 @@ export function HeartRateChart({
         <Text style={styles.meta}>{live ? 'Measuring. The first beat takes a few seconds.' : 'No heart rate yet today.'}</Text>
       ) : (
         <TimeChart
+          color={colors.heart}
           label="Heart rate"
           max={HEART_MAX}
           min={HEART_MIN}
@@ -445,7 +454,11 @@ function PulsingHeart({ bpm }: { bpm: number | null }) {
     };
   }, [beating, scale]);
 
-  return <Animated.Text style={[styles.heartGlyph, { transform: [{ scale }] }]}>❤️</Animated.Text>;
+  return (
+    <Animated.View style={[styles.heartGlyph, { transform: [{ scale }] }]}>
+      <HeartIcon color={colors.heart} size={34} />
+    </Animated.View>
+  );
 }
 
 export function OxygenMeter({ spo2 }: { spo2: number | null }) {
@@ -799,8 +812,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heartGlyph: {
-    fontSize: 36,
-    lineHeight: 42,
+    alignItems: 'center',
+    height: 42,
+    justifyContent: 'center',
+    width: 42,
   },
   meter: {
     height: 22,

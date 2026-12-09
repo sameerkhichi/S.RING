@@ -1,328 +1,318 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { openRing } from '../ble/ringClient';
-import {
-  ActivityChart,
-  formatTaken,
-  HeartRateChart,
-  latestNight,
-  OxygenMeter,
-  SleepNightSummary,
-  StressPanel,
-  Thermometer,
-} from '../components/readings';
-import { GoalEditor } from '../components/goalEditor';
+import { BoltIcon, ChevronIcon, MenuIcon, SlidersIcon } from '../components/icons';
 import { SideMenu } from '../components/sideMenu';
-import { Button, Card, colors } from '../components/ui';
-import {
-  latestHeartRate,
-  latestMetric,
-  latestVital,
-  stressDayKey,
-  stressSummary,
-  type MetricSample,
-} from '../model';
-import type { GoalKind } from '../sync/goalAlert';
-import { pauseAutoSync } from '../sync/ringGate';
+import { colors, FadeIn } from '../components/ui';
+import { success, tap } from '../haptics';
+import { formatAgo } from '../relativeTime';
 import { useAppState } from '../state/AppProvider';
 
-const BEAT_POINTS = 40;
+const LOGO = require('../../assets/logo-mark.png') as number;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-function latestToday(samples: { timestamp: string }[]): string | null {
-  const now = new Date();
-  let latest: string | null = null;
-  for (const sample of samples) {
-    const date = new Date(sample.timestamp);
-    if (Number.isNaN(date.getTime())) continue;
-    if (
-      date.getFullYear() !== now.getFullYear() ||
-      date.getMonth() !== now.getMonth() ||
-      date.getDate() !== now.getDate()
-    ) {
-      continue;
-    }
-    if (!latest || sample.timestamp > latest) latest = sample.timestamp;
-  }
-  return latest;
+const ARC_STROKE = 6;
+
+function batteryTone(level: number, charging: boolean, lowPercent: number): string {
+  if (charging) return colors.ok;
+  if (level <= lowPercent) return colors.danger;
+  if (level <= lowPercent + 15) return colors.warn;
+  return colors.ok;
 }
 
-function plotToday<T extends { timestamp: string }>(
-  samples: T[] | undefined,
-  read: (sample: T) => number,
-): MetricSample[] {
-  const today = stressDayKey(new Date());
-  return [...(samples ?? [])]
-    .filter((sample) => {
-      const date = new Date(sample.timestamp);
-      return stressDayKey(date) === today && Number.isFinite(read(sample));
-    })
-    .sort((left, right) => left.timestamp.localeCompare(right.timestamp))
-    .map((sample) => ({ timestamp: sample.timestamp, value: read(sample) }));
-}
-
-function MenuButton({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityLabel="Open menu"
-      accessibilityRole="button"
-      hitSlop={8}
-      onPress={onPress}
-      style={styles.menuButton}
-    >
-      <View style={styles.menuBar} />
-      <View style={styles.menuBar} />
-      <View style={styles.menuBar} />
-    </Pressable>
-  );
+// Re-renders now and then so "5 min ago" keeps counting.
+function useNow(everyMs: number): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs]);
+  return now;
 }
 
 export default function HomeScreen() {
-  const { busy, settings, lastPayload, scan, recordHeartRate, recordStress, withRing, saveAppSettings } = useAppState();
+  const { busy, status, settings, lastPayload, sync } = useAppState();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [editingGoal, setEditingGoal] = useState<GoalKind | null>(null);
-  const [heartPhase, setHeartPhase] = useState<'idle' | 'connecting' | 'live'>('idle');
-  const [liveBpm, setLiveBpm] = useState<number | null>(null);
-  const [beats, setBeats] = useState<MetricSample[]>([]);
-  const [heartAt, setHeartAt] = useState<number | null>(null);
-  const [heartError, setHeartError] = useState<string | null>(null);
-  const [stressPhase, setStressPhase] = useState<'idle' | 'measuring'>('idle');
-  const [liveStress, setLiveStress] = useState<number | null>(null);
-  const [stressError, setStressError] = useState<string | null>(null);
-  const heartStop = useRef<(() => void) | null>(null);
-  const heartMounted = useRef(true);
-  const bpmRef = useRef<number | null>(null);
-  const night = latestNight(lastPayload?.sleep ?? []);
-  const dayStress = stressSummary(lastPayload?.stress ?? [], lastPayload?.sleep ?? []);
-  const storedHeart = latestHeartRate(lastPayload);
-  const oxygen = latestVital(lastPayload?.vitalSpots, 'spo2');
-  const temperature = latestVital(lastPayload?.vitalSpots, 'bodyTemperatureC');
-  const storedStress = latestMetric(lastPayload?.stress);
-  const measuringHeart = heartPhase === 'live';
-  const heartTaken = measuringHeart && heartAt != null ? new Date(heartAt).toISOString() : storedHeart?.timestamp ?? null;
+  const now = useNow(30000);
 
-  const requireRing = (action: () => void) => {
-    if (!settings.ringId) {
-      router.push('/scan');
-      return;
-    }
-    action();
-  };
+  const stage = Math.min(width * 0.84, 340);
+  const logoSize = Math.round(stage * 0.8);
+  const radius = (stage - ARC_STROKE) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  const battery = lastPayload?.battery ?? null;
+  const level = battery ? Math.max(0, Math.min(100, battery.level)) : null;
+  const charging = battery?.charging ?? false;
+  const tone = level === null ? colors.muted : batteryTone(level, charging, settings.lowBatteryPercent);
+  const synced = formatAgo(lastPayload?.syncedAt, now);
+
+  const enter = useRef(new Animated.Value(0)).current;
+  const breathe = useRef(new Animated.Value(0)).current;
+  const press = useRef(new Animated.Value(1)).current;
+  const spin = useRef(new Animated.Value(0)).current;
+  const arc = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    heartMounted.current = true;
-    return () => {
-      heartMounted.current = false;
-      heartStop.current?.();
-    };
-  }, []);
+    Animated.spring(enter, { toValue: 1, friction: 7, tension: 40, useNativeDriver: true }).start();
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, {
+          toValue: 1,
+          duration: 2800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(breathe, {
+          toValue: 0,
+          duration: 2800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [breathe, enter]);
 
-  const startHeart = async () => {
+  useEffect(() => {
+    Animated.timing(arc, {
+      toValue: (level ?? 0) / 100,
+      duration: 1000,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [arc, level]);
+
+  useEffect(() => {
+    if (!busy) {
+      spin.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 1400, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [busy, spin]);
+
+  const squeeze = (to: number) =>
+    Animated.spring(press, { toValue: to, speed: 40, bounciness: to < 1 ? 0 : 10, useNativeDriver: true }).start();
+
+  const openVitals = () => {
+    tap();
+    router.push('/dashboard');
+  };
+
+  // Holding the ring starts a download. The tap is left for the vitals.
+  const syncNow = () => {
     if (!settings.ringId) {
       router.push('/scan');
       return;
     }
-    const ringId = settings.ringId;
-    setHeartError(null);
-    setBeats([]);
-    setLiveBpm(null);
-    setHeartAt(null);
-    setHeartPhase('connecting');
-    bpmRef.current = null;
-    const session = { cancel: false, stop: null as (() => void) | null };
-    heartStop.current = () => {
-      session.cancel = true;
-      session.stop?.();
-    };
-    const resume = pauseAutoSync();
-    try {
-      await withRing(async () => {
-        const client = await openRing(ringId);
-        session.stop = () => client.stopHeartRate();
-        if (session.cancel) return;
-        if (heartMounted.current) setHeartPhase('live');
-        await client.watchHeartRate((frame) => {
-          if (!heartMounted.current) return;
-          if (frame.kind !== 'bpm') return;
-          bpmRef.current = frame.bpm;
-          setLiveBpm(frame.bpm);
-          const now = Date.now();
-          setHeartAt(now);
-          setBeats((current) =>
-            [...current, { timestamp: new Date(now).toISOString(), value: frame.bpm }].slice(-BEAT_POINTS),
-          );
-        });
-      });
-    } catch (caught) {
-      if (heartMounted.current && !session.cancel) {
-        setHeartError(caught instanceof Error ? caught.message : 'The heart-rate monitor stopped.');
-      }
-    } finally {
-      resume();
-      heartStop.current = null;
-      if (heartMounted.current) {
-        setHeartPhase('idle');
-        setBeats([]);
-      }
-      const bpm = bpmRef.current;
-      if (bpm !== null) void recordHeartRate(bpm);
-    }
+    if (busy) return;
+    success();
+    void sync();
   };
 
-  const measureStressReading = async () => {
-    if (!settings.ringId) {
-      router.push('/scan');
-      return;
-    }
-    const ringId = settings.ringId;
-    setStressError(null);
-    setLiveStress(null);
-    setStressPhase('measuring');
-    const resume = pauseAutoSync();
-    try {
-      const value = await withRing(async () => {
-        const client = await openRing(ringId);
-        return client.measureStress();
-      });
-      if (value === null) {
-        setStressError('The ring did not return a stress reading.');
-        return;
-      }
-      setLiveStress(value);
-      await recordStress(value);
-    } catch (caught) {
-      setStressError(caught instanceof Error ? caught.message : 'The stress reading stopped.');
-    } finally {
-      resume();
-      setStressPhase('idle');
-    }
-  };
+  const dashOffset = arc.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] });
+  const logoScale = Animated.multiply(
+    enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }),
+    press,
+  );
+  const glowOpacity = breathe.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] });
+  const glowScale = breathe.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.06] });
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const glowSize = stage * 1.7;
+
+  const statusLine = busy
+    ? status.length > 42
+      ? `${status.slice(0, 41)}…`
+      : status || 'Syncing…'
+    : !settings.ringId
+      ? 'Pair a ring to begin'
+      : synced
+        ? `Synced ${synced}`
+        : 'Not synced yet';
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ headerLeft: () => <MenuButton onPress={() => setMenuOpen(true)} /> }} />
-      <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
-        <Card style={styles.todayCard}>
-          <ActivityChart
-            calorieGoal={settings.calorieGoal}
-            onEditGoal={setEditingGoal}
-            onOpenSleep={() => router.push('/sleep')}
-            onOpenStress={() => router.push('/stress')}
-            sleep={lastPayload?.sleep ?? []}
-            stepGoal={settings.stepGoal}
-            steps={lastPayload?.steps ?? []}
-            stress={lastPayload?.stress ?? []}
-            updatedAt={latestToday(lastPayload?.steps ?? [])}
-          />
-          <Button label="Activity history" onPress={() => router.push('/activity')} tone="secondary" />
-        </Card>
+      <Stack.Screen options={{ headerShown: false }} />
 
-        <Card>
-          <Text style={styles.label}>Heart rate</Text>
-          <HeartRateChart
-            bpm={measuringHeart ? liveBpm : storedHeart?.bpm ?? null}
-            live={measuringHeart}
-            samples={measuringHeart ? beats : plotToday(lastPayload?.heartRate, (sample) => sample.bpm)}
-          />
-          <TakenLine timestamp={heartTaken} />
-          {heartError ? <Text style={styles.warning}>{heartError}</Text> : null}
-          {heartPhase === 'connecting' ? <ActivityIndicator color={colors.accent} /> : null}
-          {heartPhase === 'idle' ? (
-            <Button disabled={busy} label="Measure heart rate" onPress={() => void startHeart()} tone="secondary" />
-          ) : (
-            <Button
-              label={heartPhase === 'connecting' ? 'Cancel' : 'Stop'}
-              onPress={() => heartStop.current?.()}
-              tone="danger"
+      <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <Pressable
+          accessibilityLabel="Open menu"
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={() => {
+            tap();
+            setMenuOpen(true);
+          }}
+          style={({ pressed }) => [styles.topButton, pressed && styles.topPressed]}
+        >
+          <MenuIcon color={colors.text} size={22} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={() => {
+            tap();
+            router.push('/controls');
+          }}
+          style={({ pressed }) => [styles.topButton, pressed && styles.topPressed]}
+        >
+          <SlidersIcon color={colors.text} size={22} />
+        </Pressable>
+      </View>
+
+      <View style={styles.center}>
+        <View style={{ height: stage, width: stage }}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.glow,
+              {
+                height: glowSize,
+                left: (stage - glowSize) / 2,
+                opacity: glowOpacity,
+                top: (stage - glowSize) / 2,
+                transform: [{ scale: glowScale }],
+                width: glowSize,
+              },
+            ]}
+          >
+            <Svg height={glowSize} width={glowSize}>
+              <Defs>
+                <RadialGradient cx="50%" cy="50%" id="hero-glow" r="50%">
+                  <Stop offset="0.3" stopColor={tone} stopOpacity={0.26} />
+                  <Stop offset="0.6" stopColor={tone} stopOpacity={0.07} />
+                  <Stop offset="1" stopColor={tone} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect fill="url(#hero-glow)" height={glowSize} width={glowSize} x={0} y={0} />
+            </Svg>
+          </Animated.View>
+
+          <Svg height={stage} pointerEvents="none" style={styles.arc} width={stage}>
+            <Circle
+              cx={stage / 2}
+              cy={stage / 2}
+              fill="none"
+              r={radius}
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth={ARC_STROKE}
             />
-          )}
-          <Button label="Heart rate history" onPress={() => router.push('/heart')} tone="secondary" />
-        </Card>
+            <AnimatedCircle
+              cx={stage / 2}
+              cy={stage / 2}
+              fill="none"
+              r={radius}
+              stroke={tone}
+              strokeDasharray={`${circumference} ${circumference}`}
+              strokeDashoffset={dashOffset as unknown as number}
+              strokeLinecap="round"
+              strokeWidth={ARC_STROKE}
+            />
+          </Svg>
 
-        <Card>
-          <Text style={styles.label}>Blood oxygen</Text>
-          <OxygenMeter spo2={oxygen?.value ?? null} />
-          <TakenLine timestamp={oxygen?.timestamp ?? null} />
-          <Button
-            disabled={busy}
-            label="Measure blood oxygen"
-            onPress={() => requireRing(() => void scan('spo2'))}
-            tone="secondary"
-          />
-          <Button label="Blood oxygen history" onPress={() => router.push('/oxygen')} tone="secondary" />
-        </Card>
+          {busy ? (
+            <Animated.View pointerEvents="none" style={[styles.arc, { transform: [{ rotate }] }]}>
+              <Svg height={stage} width={stage}>
+                <Circle
+                  cx={stage / 2}
+                  cy={stage / 2}
+                  fill="none"
+                  r={radius}
+                  stroke={colors.text}
+                  strokeDasharray={`${circumference * 0.16} ${circumference}`}
+                  strokeLinecap="round"
+                  strokeWidth={ARC_STROKE}
+                />
+              </Svg>
+            </Animated.View>
+          ) : null}
 
-        <Card>
-          <Text style={styles.label}>Body temperature</Text>
-          <Thermometer celsius={temperature?.value ?? null} />
-          <TakenLine timestamp={temperature?.timestamp ?? null} />
-          <Button
-            disabled={busy}
-            label="Measure body temperature"
-            onPress={() => requireRing(() => void scan('temperature'))}
-            tone="secondary"
-          />
-          <Button label="Body temperature history" onPress={() => router.push('/temperature')} tone="secondary" />
-        </Card>
+          <Pressable
+            accessibilityHint="Opens your vitals. Hold to sync the ring."
+            accessibilityLabel="S.RING"
+            accessibilityRole="button"
+            delayLongPress={550}
+            onLongPress={syncNow}
+            onPress={openVitals}
+            onPressIn={() => squeeze(0.95)}
+            onPressOut={() => squeeze(1)}
+            style={styles.logoTouch}
+          >
+            <Animated.View
+              style={[
+                styles.logoShadow,
+                { height: logoSize, opacity: enter, transform: [{ scale: logoScale }], width: logoSize },
+              ]}
+            >
+              <Image resizeMode="contain" source={LOGO} style={{ height: logoSize, width: logoSize }} />
+            </Animated.View>
+          </Pressable>
+        </View>
 
-        <Card>
-          <Text style={styles.label}>Stress</Text>
-          <StressPanel
-            live={stressPhase === 'measuring' ? liveStress : null}
-            points={plotToday(lastPayload?.stress, (sample) => sample.value)}
-            reading={storedStress}
-            summary={dayStress}
-          />
-          <TakenLine timestamp={storedStress?.timestamp ?? null} />
-          {stressError ? <Text style={styles.warning}>{stressError}</Text> : null}
-          {stressPhase === 'measuring' ? <ActivityIndicator color={colors.accent} /> : null}
-          <Button
-            disabled={busy || stressPhase === 'measuring'}
-            label="Measure stress"
-            onPress={() => void measureStressReading()}
-            tone="secondary"
-          />
-          <Button label="Stress history" onPress={() => router.push('/stress')} tone="secondary" />
-        </Card>
-
-        <Card>
-          <Text style={styles.label}>Sleep</Text>
-          {night ? (
-            <SleepNightSummary night={night} nights={lastPayload?.sleep ?? []} />
+        <FadeIn delay={250} style={styles.readout}>
+          {settings.ringId ? (
+            <View style={styles.batteryRow}>
+              <BatteryGlyph charging={charging} color={tone} level={level} />
+              <Text style={[styles.batteryValue, level === null && styles.batteryUnknown]}>
+                {level === null ? '—' : `${level}%`}
+              </Text>
+              {charging ? <BoltIcon color={colors.ok} size={18} /> : null}
+            </View>
           ) : (
-            <Text style={styles.meta}>No night stored yet. Sync while the ring is nearby.</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                tap();
+                router.push('/scan');
+              }}
+              style={({ pressed }) => [styles.pair, pressed && styles.topPressed]}
+            >
+              <Text style={styles.pairLabel}>Pair your ring</Text>
+              <ChevronIcon color={colors.text} size={16} />
+            </Pressable>
           )}
-          <Button label="Sleep history" onPress={() => router.push('/sleep')} tone="secondary" />
-        </Card>
+          {settings.ringId ? <Text style={styles.synced}>{statusLine}</Text> : null}
+        </FadeIn>
+      </View>
 
-        <Button
-          disabled={busy}
-          label="Accelerometer"
-          onPress={() => requireRing(() => router.push('/motion'))}
-          tone="secondary"
-        />
-      </ScrollView>
-      <GoalEditor
-        current={editingGoal === 'calories' ? settings.calorieGoal : settings.stepGoal}
-        kind={editingGoal}
-        onClose={() => setEditingGoal(null)}
-        onSave={(kind, value) => {
-          setEditingGoal(null);
-          void saveAppSettings(
-            kind === 'steps' ? { ...settings, stepGoal: value } : { ...settings, calorieGoal: value },
-          );
-        }}
-      />
+      <FadeIn delay={600} style={[styles.hint, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        <Text style={styles.hintText}>Tap the ring for your vitals  ·  Hold to sync</Text>
+      </FadeIn>
+
       <SideMenu onClose={() => setMenuOpen(false)} open={menuOpen} />
     </View>
   );
 }
 
-function TakenLine({ timestamp }: { timestamp: string | null }) {
-  const label = formatTaken(timestamp);
-  if (!label) return null;
-  return <Text style={styles.meta}>{label}</Text>;
+function BatteryGlyph({ level, color, charging }: { level: number | null; color: string; charging: boolean }) {
+  const inner = 22;
+  const fill = level === null ? 0 : Math.max(2, Math.round((inner * level) / 100));
+  return (
+    <Svg height={16} width={32}>
+      <Rect fill="none" height={14} rx={4} stroke={charging ? colors.ok : colors.muted} strokeWidth={1.5} width={27} x={0.75} y={1} />
+      <Rect fill={colors.muted} height={6} rx={1.5} width={3} x={28.5} y={5} />
+      {level === null ? null : <Rect fill={color} height={9} rx={2} width={fill} x={3.5} y={3.5} />}
+    </Svg>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -330,40 +320,114 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     flex: 1,
   },
-  content: {
-    gap: 14,
-    padding: 20,
-    paddingBottom: 40,
+  topBar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    left: 0,
+    paddingHorizontal: 18,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    zIndex: 3,
   },
-  todayCard: {
-    gap: 12,
-    padding: 16,
+  topButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: colors.line,
+    borderRadius: 22,
+    borderWidth: 1,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
   },
-  menuButton: {
-    gap: 5,
-    paddingHorizontal: 4,
-    paddingVertical: 6,
+  topPressed: {
+    opacity: 0.6,
   },
-  menuBar: {
-    backgroundColor: colors.text,
-    borderRadius: 1,
-    height: 2,
-    width: 22,
+  center: {
+    alignItems: 'center',
+    flex: 1,
+    gap: 22,
+    justifyContent: 'center',
+    paddingBottom: 36,
   },
-  label: {
-    color: colors.muted,
-    fontSize: 13,
+  glow: {
+    position: 'absolute',
+  },
+  arc: {
+    left: 0,
+    position: 'absolute',
+    top: 0,
+    transform: [{ rotate: '-90deg' }],
+  },
+  logoTouch: {
+    alignItems: 'center',
+    bottom: 0,
+    justifyContent: 'center',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  logoShadow: {
+    borderRadius: 999,
+    elevation: 14,
+    shadowColor: '#000',
+    shadowOffset: { height: 14, width: 0 },
+    shadowOpacity: 0.7,
+    shadowRadius: 22,
+  },
+  readout: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  batteryRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  batteryValue: {
+    color: colors.text,
+    fontSize: 34,
+    fontVariant: ['tabular-nums'],
     fontWeight: '700',
-    textTransform: 'uppercase',
+    letterSpacing: -0.5,
   },
-  meta: {
+  batteryUnknown: {
+    color: colors.muted,
+  },
+  synced: {
     color: colors.muted,
     fontSize: 14,
-    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.2,
   },
-  warning: {
-    color: colors.danger,
-    fontSize: 14,
-    lineHeight: 20,
+  pair: {
+    alignItems: 'center',
+    backgroundColor: colors.raised,
+    borderColor: colors.line,
+    borderRadius: 24,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  pairLabel: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  hint: {
+    alignItems: 'center',
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
+  hintText: {
+    color: 'rgba(255,255,255,0.32)',
+    fontSize: 12,
+    letterSpacing: 0.4,
   },
 });

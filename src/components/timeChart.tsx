@@ -60,6 +60,7 @@ export function TimeChart({
   label,
   trend = DEFAULT_TREND,
   format = formatLevel,
+  color = colors.accent,
 }: {
   samples: ChartSample[];
   min: number;
@@ -70,6 +71,8 @@ export function TimeChart({
   label: string;
   trend?: TrendColors;
   format?: (value: number) => string;
+  // The colour of the line and its points.
+  color?: string;
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const plotRef = useRef<ElementRef<typeof View>>(null);
@@ -197,6 +200,7 @@ export function TimeChart({
                   style={[
                     styles.segment,
                     {
+                      backgroundColor: color,
                       left: (previous.x + point.x) / 2 - length / 2,
                       top: (previous.y + point.y) / 2 - 1,
                       width: length,
@@ -215,8 +219,9 @@ export function TimeChart({
                   key={`node-${index}`}
                   style={[
                     styles.node,
+                    { borderColor: color },
                     nodeSize < 6 && styles.nodeThin,
-                    (latest || chosen) && styles.nodeLatest,
+                    (latest || chosen) && [styles.nodeLatest, { backgroundColor: color }],
                     { height: size, left: point.x - size / 2, top: point.y - size / 2, width: size },
                   ]}
                 />
@@ -251,6 +256,7 @@ export function TimeChart({
               anchorY={selection.anchorY}
               sample={selected.sample}
               previous={selected.previous}
+              color={color}
               format={format}
               trend={trend}
               unit={unit}
@@ -271,8 +277,10 @@ function Popover({
   unit,
   format,
   trend: colorsFor,
+  color,
   windowWidth,
 }: {
+  color: string;
   anchorX: number;
   anchorY: number;
   sample: ChartSample;
@@ -297,7 +305,7 @@ function Popover({
       accessibilityLabel={`${level}${unit ? `${tight ? '' : ' '}${unit}` : ''} at ${formatClock24(sample.timestamp)}${
         trend > 0 ? ', up' : trend < 0 ? ', down' : ''
       }`}
-      style={[styles.popover, { left, top }]}
+      style={[styles.popover, { borderColor: color, left, top }]}
     >
       <View style={styles.popoverTop}>
         <Text style={styles.popoverValue}>

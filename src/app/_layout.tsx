@@ -1,35 +1,34 @@
 import '../sync/backgroundSync';
 import { router, Stack } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
 
+import { SlidersIcon } from '../components/icons';
 import { AppProvider } from '../state/AppProvider';
 import { colors } from '../components/ui';
+import { tap } from '../haptics';
 
-function HomeSettingsButton() {
+function SettingsButton() {
   return (
     <Pressable
       accessibilityLabel="Settings"
       accessibilityRole="button"
       hitSlop={8}
-      onPress={() => router.push('/controls')}
+      onPress={() => {
+        tap();
+        router.push('/controls');
+      }}
       style={styles.headerButton}
     >
-      <GearIcon />
+      <SlidersIcon color={colors.text} size={22} />
     </Pressable>
   );
 }
 
-function GearIcon() {
-  return (
-    <View style={styles.gear}>
-      {[0, 45, 90, 135].map((angle) => (
-        <View key={angle} style={[styles.gearTooth, { transform: [{ rotate: `${angle}deg` }] }]} />
-      ))}
-      <View style={styles.gearCap} />
-      <View style={styles.gearHub} />
-    </View>
-  );
-}
+// iOS draws the vitals header as frosted glass over the scrolling cards.
+const glassHeader =
+  Platform.OS === 'ios'
+    ? ({ headerTransparent: true, headerBlurEffect: 'systemChromeMaterialDark' } as const)
+    : {};
 
 export default function RootLayout() {
   return (
@@ -43,7 +42,16 @@ export default function RootLayout() {
           headerTitleStyle: { fontWeight: '700' },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'S.RING', headerRight: () => <HomeSettingsButton /> }} />
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="dashboard"
+          options={{
+            title: 'Vitals',
+            animation: 'fade_from_bottom',
+            headerRight: () => <SettingsButton />,
+            ...glassHeader,
+          }}
+        />
         <Stack.Screen name="scan" options={{ title: 'Choose ring' }} />
         <Stack.Screen name="motion" options={{ title: 'Accelerometer' }} />
         <Stack.Screen name="sleep" options={{ title: 'Sleep' }} />
@@ -71,38 +79,5 @@ const styles = StyleSheet.create({
   headerButton: {
     paddingHorizontal: 4,
     paddingVertical: 6,
-  },
-  gear: {
-    height: 22,
-    width: 22,
-  },
-  gearTooth: {
-    backgroundColor: colors.text,
-    borderRadius: 1,
-    height: 22,
-    left: 8,
-    position: 'absolute',
-    top: 0,
-    width: 6,
-  },
-  gearCap: {
-    backgroundColor: colors.bg,
-    borderRadius: 7,
-    height: 14,
-    left: 4,
-    position: 'absolute',
-    top: 4,
-    width: 14,
-  },
-  gearHub: {
-    backgroundColor: colors.bg,
-    borderColor: colors.text,
-    borderRadius: 5,
-    borderWidth: 2,
-    height: 10,
-    left: 6,
-    position: 'absolute',
-    top: 6,
-    width: 10,
   },
 });

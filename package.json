@@ -13,6 +13,7 @@
     "expo-linking": "~58.0.16",
     "expo-notifications": "~58.1.8",
     "expo-router": "~58.0.30",
+    "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.4",
     "expo-task-manager": "~58.0.13",
     "expo-updates": "~58.0.22",
@@ -33,7 +34,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/ble/protocol.test.ts src/ble/ringSettings.test.ts src/ble/storedVitals.test.ts src/ble/sleep.test.ts src/ble/scanList.test.ts src/model.test.ts src/sleepScore.test.ts src/sync/batteryAlert.test.ts src/sync/temperatureAlert.test.ts src/sync/queue.test.ts src/sync/schedule.test.ts src/sync/upload.test.ts src/sync/backgroundWake.test.ts src/sync/wakeNotice.test.ts src/sync/goalAlert.test.ts"
+    "test": "tsx --test src/ble/protocol.test.ts src/ble/ringSettings.test.ts src/ble/storedVitals.test.ts src/ble/sleep.test.ts src/ble/scanList.test.ts src/model.test.ts src/relativeTime.test.ts src/sleepScore.test.ts src/sync/batteryAlert.test.ts src/sync/temperatureAlert.test.ts src/sync/queue.test.ts src/sync/schedule.test.ts src/sync/upload.test.ts src/sync/backgroundWake.test.ts src/sync/wakeNotice.test.ts src/sync/goalAlert.test.ts"
   },
   "private": true,
   "overrides": {

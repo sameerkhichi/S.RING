@@ -115,7 +115,7 @@ export default function ControlsScreen() {
           accessibilityLabel="Automatic background sync"
           onValueChange={(value) => toggleAutoSync(value)}
           thumbColor={colors.text}
-          trackColor={{ false: colors.line, true: colors.accent }}
+          trackColor={{ false: colors.raised, true: colors.on }}
           value={autoSync}
         />
       </View>
@@ -128,7 +128,7 @@ export default function ControlsScreen() {
           accessibilityLabel="Wake notifications"
           onValueChange={(value) => toggleWakeNotifications(value)}
           thumbColor={colors.text}
-          trackColor={{ false: colors.line, true: colors.accent }}
+          trackColor={{ false: colors.raised, true: colors.on }}
           value={wakeNotifications}
         />
       </View>
@@ -159,7 +159,7 @@ export default function ControlsScreen() {
           accessibilityLabel="Activity goal notifications"
           onValueChange={(value) => toggleGoalNotifications(value)}
           thumbColor={colors.text}
-          trackColor={{ false: colors.line, true: colors.accent }}
+          trackColor={{ false: colors.raised, true: colors.on }}
           value={goalNotifications}
         />
       </View>
@@ -356,7 +356,7 @@ function CheckRow({
         disabled={disabled}
         onValueChange={onValueChange}
         thumbColor={colors.text}
-        trackColor={{ false: colors.line, true: colors.accent }}
+        trackColor={{ false: colors.raised, true: colors.on }}
         value={value}
       />
     </View>

@@ -13,7 +13,11 @@
       "infoPlist": {
         "NSBluetoothAlwaysUsageDescription": "S.RING connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
         "NSBluetoothPeripheralUsageDescription": "S.RING connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
-        "UIBackgroundModes": ["bluetooth-central", "fetch", "processing"],
+        "UIBackgroundModes": [
+          "bluetooth-central",
+          "fetch",
+          "processing"
+        ],
         "BGTaskSchedulerPermittedIdentifiers": [
           "com.expo.modules.backgroundtask.processing",
           "com.sameer.blescraper.refresh"
@@ -59,11 +63,22 @@
         "@sfourdrinier/react-native-ble-plx",
         {
           "isBackgroundEnabled": true,
-          "modes": ["central"],
+          "modes": [
+            "central"
+          ],
           "bluetoothAlwaysPermission": "S.RING connects to your Colmi R09 ring to read heart rate, blood oxygen, temperature, motion, sleep, and battery.",
           "iosEnableRestoration": true,
           "iosRestorationIdentifier": "com.sameer.blescraper.ble",
           "androidEnableForegroundService": true
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#050506",
+          "image": "./assets/logo-mark.png",
+          "imageWidth": 220,
+          "resizeMode": "contain"
         }
       ]
     ],

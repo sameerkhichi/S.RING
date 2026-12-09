@@ -19,7 +19,7 @@ export function ActivityHistory() {
         key: day.key,
         primary: steps,
         secondary: `${distance} · ${calories} cal`,
-        color: colors.accent,
+        color: colors.activity,
         detail: `${steps} steps, ${distance}, ${calories} calories`,
       };
     });

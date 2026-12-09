@@ -49,6 +49,8 @@ const VITALS: Record<
       format?: (value: number) => string;
     };
     color: (average: number) => string;
+    // The line colour on the day chart.
+    line: string;
   }
 > = {
   heart: {
@@ -65,7 +67,8 @@ const VITALS: Record<
       unit: 'bpm',
       trend: { up: colors.danger, down: colors.ok },
     },
-    color: () => colors.accent,
+    color: () => colors.heart,
+    line: colors.heart,
   },
   oxygen: {
     title: 'Blood oxygen',
@@ -83,6 +86,7 @@ const VITALS: Record<
       trend: { up: colors.ok, down: colors.danger },
     },
     color: (average) => oxygenBand(average).color,
+    line: colors.oxygen,
   },
   temperature: {
     title: 'Body temperature',
@@ -101,6 +105,7 @@ const VITALS: Record<
       format: (value) => value.toFixed(1),
     },
     color: (average) => temperatureColor(average),
+    line: colors.temperature,
   },
 };
 
@@ -160,6 +165,7 @@ function DayDetail({
         <Stat label="Minimum" value={copy.formatExtreme(record.minimum)} />
       </View>
       <TimeChart
+        color={copy.line}
         format={copy.chart.format}
         label={`${copy.title} over the day`}
         max={copy.chart.max}
