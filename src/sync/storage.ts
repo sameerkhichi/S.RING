@@ -19,7 +19,9 @@ import {
 } from '../model';
 import type { PendingUpload } from './queue';
 import { batteryThresholdFrom } from './batteryAlert';
+import { goalFrom } from './goalAlert';
 import { reportBattery, reportTemperature } from './notifyBattery';
+import { reportGoals } from './notifyGoals';
 import { emptyAutoSyncState, type AutoSyncState } from './schedule';
 
 const SETTINGS_KEY = 'blescraper.settings';
@@ -46,6 +48,9 @@ export async function loadSettings(): Promise<AppSettings> {
     wakeNotifications: typeof parsed.wakeNotifications === 'boolean' ? parsed.wakeNotifications : true,
     wakeNotice: wakeNoticeFrom(parsed.wakeNotice),
     lowBatteryPercent: batteryThresholdFrom(parsed.lowBatteryPercent),
+    stepGoal: goalFrom('steps', parsed.stepGoal),
+    calorieGoal: goalFrom('calories', parsed.calorieGoal),
+    goalNotifications: typeof parsed.goalNotifications === 'boolean' ? parsed.goalNotifications : true,
   };
 }
 
@@ -117,6 +122,7 @@ export async function saveLastPayload(payload: UploadPayload): Promise<void> {
   const settings = await loadSettings();
   await reportBattery(payload.battery, settings.lowBatteryPercent);
   await reportTemperature(payload.bodyTemperatureC);
+  await reportGoals(payload.steps ?? [], settings);
 }
 
 export async function loadAutoSyncState(): Promise<AutoSyncState> {

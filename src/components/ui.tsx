@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { tap } from '../haptics';
+
 export const colors = {
   bg: '#000000',
   card: '#141414',
@@ -22,17 +24,23 @@ export function Button({
   onPress,
   disabled = false,
   tone = 'primary',
+  haptic = true,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   tone?: 'primary' | 'secondary' | 'danger';
+  // Set to false when the caller plays its own haptic.
+  haptic?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        if (haptic) tap();
+        onPress();
+      }}
       style={[
         styles.button,
         tone === 'secondary' && styles.secondary,

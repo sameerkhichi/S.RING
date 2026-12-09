@@ -61,6 +61,9 @@ export type AppSettings = {
   wakeNotifications: boolean;
   wakeNotice: WakeNotice;
   lowBatteryPercent: number;
+  stepGoal: number;
+  calorieGoal: number;
+  goalNotifications: boolean;
 };
 
 export type BatteryReading = {
@@ -857,6 +860,9 @@ export const defaultSettings: AppSettings = {
   wakeNotifications: true,
   wakeNotice: 'either',
   lowBatteryPercent: 15,
+  stepGoal: 10000,
+  calorieGoal: 500,
+  goalNotifications: true,
 };
 
 export function checksFromFirmware(previous: RingChecks, read: FirmwareRead): RingChecks {

@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   activityForLocalDay,
   activityHistoryDays,
+  defaultSettings,
   dropStoredRange,
   heartRateHistoryDays,
   latestHeartRate,
@@ -32,6 +33,12 @@ function slot(timestamp: string, steps: number, calories: number, distanceMeters
 function localIso(year: number, month: number, day: number, hour: number, minute = 0): string {
   return new Date(year, month - 1, day, hour, minute, 0, 0).toISOString();
 }
+
+test('activity goals start at 10,000 steps and 500 calories with notifications on', () => {
+  assert.equal(defaultSettings.stepGoal, 10000);
+  assert.equal(defaultSettings.calorieGoal, 500);
+  assert.equal(defaultSettings.goalNotifications, true);
+});
 
 test('activity for the local day keeps today and drops the days around it', () => {
   const now = new Date(2026, 10, 7, 16, 0, 0);

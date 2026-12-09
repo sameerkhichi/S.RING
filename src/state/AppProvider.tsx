@@ -34,6 +34,7 @@ import { markRingAsleep, markSyncCompleted, markUploadAttempted, runAutoSync, se
 import { syncBackgroundRegistration } from '../sync/backgroundSync';
 import { hydrateBackgroundWake } from '../sync/wakeLog';
 import { ensureNotificationPermission, reportBattery, reportTemperature } from '../sync/notifyBattery';
+import { reportGoals } from '../sync/notifyGoals';
 import { enqueue, flushQueue, forgetDropped, markDropped, removeFromQueue, type PendingUpload } from '../sync/queue';
 import { ringBusy, runWithQueue, runWithRing, subscribeRingBusy } from '../sync/ringGate';
 import { evaluateUpload } from '../sync/schedule';
@@ -173,6 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!cancelled) {
           await reportBattery(storedLast?.battery ?? null, storedSettings.lowBatteryPercent);
           await reportTemperature(storedLast?.bodyTemperatureC ?? null);
+          await reportGoals(storedLast?.steps ?? [], storedSettings);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Could not ask for notifications.';
@@ -347,6 +349,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (next: AppSettings) => {
       setSettings(next);
       await saveSettings(next);
+      const stored = await loadLastPayload();
+      await reportGoals(stored?.steps ?? [], next);
       await runWithQueue(async () => {
         const storedQueue = await loadQueue();
         if (storedQueue.length > 0) {

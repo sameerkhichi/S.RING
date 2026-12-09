@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
+import { success, tap } from '../haptics';
 import {
   activityForLocalDay,
   latestMetricForLocalDay,
   stressBand,
   type MetricSample,
+  type StressBand,
   type SleepNight,
   type SleepStageName,
   type StepSample,
@@ -21,6 +24,7 @@ import {
   type TemperatureTone,
 } from '../sync/temperatureAlert';
 import { debtForNight, scoreSleepNight, sleepDebtLabel } from '../sleepScore';
+import { goalProgress, type GoalKind } from '../sync/goalAlert';
 import { HEART_MAX, HEART_MIN, HEART_TICKS, STRESS_TICKS, TimeChart } from './timeChart';
 import { colors } from './ui';
 
@@ -72,7 +76,7 @@ export function formatClock(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-export function formatTaken(timestamp: string | null | undefined): string | null {
+function stampText(timestamp: string | null | undefined): string | null {
   if (!timestamp) return null;
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return null;
@@ -82,9 +86,19 @@ export function formatTaken(timestamp: string | null | undefined): string | null
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
-  if (sameDay) return `Taken ${time}`;
+  if (sameDay) return time;
   const day = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  return `Taken ${day}, ${time}`;
+  return `${day}, ${time}`;
+}
+
+export function formatTaken(timestamp: string | null | undefined): string | null {
+  const stamp = stampText(timestamp);
+  return stamp ? `Taken ${stamp}` : null;
+}
+
+export function formatUpdated(timestamp: string | null | undefined): string | null {
+  const stamp = stampText(timestamp);
+  return stamp ? `Updated ${stamp}` : null;
 }
 
 export function latestNight(nights: SleepNight[]): SleepNight | null {
@@ -97,71 +111,196 @@ export function ActivityChart({
   steps,
   stress = [],
   sleep = [],
+  stepGoal,
+  calorieGoal,
+  updatedAt,
+  onEditGoal,
+  onOpenSleep,
+  onOpenStress,
 }: {
   steps: StepSample[];
   stress?: MetricSample[];
   sleep?: SleepNight[];
+  stepGoal: number;
+  calorieGoal: number;
+  updatedAt: string | null;
+  onEditGoal: (kind: GoalKind) => void;
+  onOpenSleep: () => void;
+  onOpenStress: () => void;
 }) {
   const today = activityForLocalDay(steps);
   const latestStress = latestMetricForLocalDay(stress);
   const night = latestNight(sleep);
   const quality = night ? scoreSleepNight(night) : null;
+  const band = latestStress ? stressBand(latestStress.value) : null;
+  const calories = Math.round(today.calories);
 
   return (
     <View style={styles.activityBlock}>
-      <Text style={styles.label}>Today</Text>
-      <View style={styles.activityRow}>
-        <ActivityStat
-          caption={formatDistance(today.distanceMeters)}
-          icon="👟"
-          label="Steps"
-          value={formatCount(today.steps)}
-        />
-        <ActivityStat caption={'\u00a0'} icon="🔥" label="Calories" value={formatCount(today.calories)} />
+      <View style={styles.activityHeader}>
+        <Text style={styles.label}>Today</Text>
+        <Text style={styles.updated}>{formatUpdated(updatedAt) ?? 'Not updated today'}</Text>
       </View>
       <View style={styles.activityRow}>
-        <ActivityStat
-          caption={latestStress ? stressBand(latestStress.value) : '—'}
-          icon="💓"
-          label="Stress"
-          value={latestStress ? `${latestStress.value}` : '—'}
+        <GoalRing
+          detail={formatDistance(today.distanceMeters)}
+          goal={stepGoal}
+          label="Steps"
+          onPress={() => onEditGoal('steps')}
+          value={Math.round(today.steps)}
         />
-        <ActivityStat
-          caption={quality ? quality.label : '—'}
-          icon="🌙"
+        <GoalRing
+          detail="kcal burned"
+          goal={calorieGoal}
+          label="Calories"
+          onPress={() => onEditGoal('calories')}
+          value={calories}
+        />
+      </View>
+      <View style={styles.tileRow}>
+        <StatTile
+          caption={quality ? quality.label : 'No night yet'}
+          color={quality ? qualityColor(quality.label) : colors.muted}
           label="Sleep"
+          onPress={onOpenSleep}
           value={quality ? `${quality.score}` : '—'}
         />
+        <StatTile
+          caption={band ?? 'No reading yet'}
+          color={band ? stressColor(band) : colors.muted}
+          label="Stress"
+          onPress={onOpenStress}
+          value={latestStress ? `${latestStress.value}` : '—'}
+        />
       </View>
     </View>
   );
 }
 
-function ActivityStat({
+const RING_SIZE = 132;
+const RING_STROKE = 12;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+function GoalRing({
+  value,
+  goal,
+  label,
+  detail,
+  onPress,
+}: {
+  value: number;
+  goal: number;
+  label: string;
+  detail: string;
+  onPress: () => void;
+}) {
+  const progress = goalProgress(value, goal);
+  const done = progress >= 1;
+  const color = done ? colors.ok : colors.accent;
+  const animated = useRef(new Animated.Value(progress)).current;
+  const previous = useRef(progress);
+
+  useEffect(() => {
+    Animated.timing(animated, {
+      toValue: progress,
+      duration: 700,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+    // The ring fills while the app is open: one success tap. Opening the app already full stays quiet.
+    if (previous.current < 1 && progress >= 1) success();
+    previous.current = progress;
+  }, [animated, progress]);
+
+  const offset = animated.interpolate({ inputRange: [0, 1], outputRange: [RING_LENGTH, 0] });
+  const percent = Math.floor(progress * 100);
+
+  return (
+    <Pressable
+      accessibilityHint="Opens the goal picker"
+      accessibilityLabel={`${label} ${formatCount(value)} of ${formatCount(goal)}`}
+      accessibilityRole="button"
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.goalRing, pressed && styles.pressed]}
+    >
+      <View style={styles.ringBox}>
+        <Svg height={RING_SIZE} style={styles.ringSvg} width={RING_SIZE}>
+          <Circle
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
+            fill="none"
+            r={RING_RADIUS}
+            stroke={colors.line}
+            strokeWidth={RING_STROKE}
+          />
+          <AnimatedCircle
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
+            fill="none"
+            r={RING_RADIUS}
+            stroke={color}
+            strokeDasharray={`${RING_LENGTH} ${RING_LENGTH}`}
+            strokeDashoffset={offset as unknown as number}
+            strokeLinecap="round"
+            strokeWidth={RING_STROKE}
+          />
+        </Svg>
+        <View pointerEvents="none" style={styles.ringCenter}>
+          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.ringValue}>
+            {formatCount(value)}
+          </Text>
+          <Text style={[styles.ringLabel, done && { color: colors.ok }]}>{done ? `✓ ${label}` : label}</Text>
+        </View>
+      </View>
+      <Text style={styles.ringGoal}>{`${percent}% of ${formatCount(goal)}`}</Text>
+      <Text style={styles.ringDetail}>{detail}</Text>
+    </Pressable>
+  );
+}
+
+function StatTile({
+  label,
   value,
   caption,
-  icon,
-  label,
+  color,
+  onPress,
 }: {
+  label: string;
   value: string;
   caption: string;
-  icon: string;
-  label: string;
+  color: string;
+  onPress: () => void;
 }) {
   return (
-    <View style={styles.activityStat}>
-      <View style={styles.activityCircle}>
-        <Text adjustsFontSizeToFit numberOfLines={1} style={styles.activityValue}>
-          {value}
-        </Text>
+    <Pressable
+      accessibilityLabel={`${label} ${value}, ${caption}`}
+      accessibilityRole="button"
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+    >
+      <Text style={styles.tileLabel}>{label}</Text>
+      <Text style={[styles.tileValue, { color }]}>{value}</Text>
+      <View style={styles.tileCaptionRow}>
+        <View style={[styles.tileDot, { backgroundColor: color }]} />
+        <Text style={styles.tileCaption}>{caption}</Text>
       </View>
-      <Text style={styles.caption}>{caption}</Text>
-      <Text style={styles.activityIcon}>{icon}</Text>
-      <Text style={styles.activityLabel}>{label}</Text>
-    </View>
+    </Pressable>
   );
 }
 
+function stressColor(band: StressBand): string {
+  if (band === 'Relaxed' || band === 'Low') return colors.ok;
+  if (band === 'Moderate') return WARN;
+  return colors.danger;
+}
 
 export function StressPanel({
   summary,
@@ -528,52 +667,114 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  caption: {
+  updated: {
     color: colors.muted,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   activityBlock: {
-    gap: 4,
+    gap: 14,
+  },
+  activityHeader: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   activityRow: {
     flexDirection: 'row',
     gap: 10,
     justifyContent: 'space-evenly',
   },
-  activityStat: {
+  goalRing: {
     alignItems: 'center',
     flex: 1,
     gap: 2,
   },
-  activityCircle: {
+  ringBox: {
     alignItems: 'center',
-    alignSelf: 'center',
-    aspectRatio: 1,
-    backgroundColor: colors.bg,
-    borderColor: colors.accent,
-    borderRadius: 999,
-    borderWidth: 2,
+    height: RING_SIZE,
     justifyContent: 'center',
-    maxWidth: 96,
-    paddingHorizontal: 6,
-    width: '100%',
+    marginBottom: 6,
+    width: RING_SIZE,
   },
-  activityValue: {
+  ringSvg: {
+    position: 'absolute',
+    transform: [{ rotate: '-90deg' }],
+  },
+  ringCenter: {
+    alignItems: 'center',
+    gap: 2,
+    justifyContent: 'center',
+    maxWidth: RING_SIZE - RING_STROKE * 2 - 16,
+  },
+  ringValue: {
     color: colors.text,
-    fontSize: 18,
+    fontSize: 28,
     fontVariant: ['tabular-nums'],
     fontWeight: '700',
     textAlign: 'center',
   },
-  activityIcon: {
-    fontSize: 16,
-    lineHeight: 20,
+  ringLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
   },
-  activityLabel: {
+  ringGoal: {
+    color: colors.text,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  ringDetail: {
     color: colors.muted,
     fontSize: 12,
     lineHeight: 16,
+    textAlign: 'center',
+  },
+  tileRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tile: {
+    backgroundColor: colors.bg,
+    borderColor: colors.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    flex: 1,
+    gap: 2,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  tileLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  tileValue: {
+    fontSize: 32,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+  },
+  tileCaptionRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  tileDot: {
+    borderRadius: 4,
+    height: 8,
+    width: 8,
+  },
+  tileCaption: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 18,
   },
   scaleRow: {
     flexDirection: 'row',

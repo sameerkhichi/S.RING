@@ -73,7 +73,7 @@ export function reportTemperature(celsius: number | null): Promise<void> {
   return enqueueDelivery(() => deliverTemperatureAlert(celsius));
 }
 
-function enqueueDelivery(deliver: () => Promise<void>): Promise<void> {
+export function enqueueDelivery(deliver: () => Promise<void>): Promise<void> {
   const run = delivery.then(deliver);
   delivery = run.then(
     () => undefined,
@@ -172,7 +172,9 @@ async function dismissTemperature(): Promise<void> {
   await notifications.dismissNotificationAsync(TEMP_NOTIFICATION_ID).catch(() => undefined);
 }
 
-function loadNotifications(): Promise<NotificationsModule | null> {
+export type { NotificationsModule };
+
+export function loadNotifications(): Promise<NotificationsModule | null> {
   if (Platform.OS === 'web') return Promise.resolve(null);
   notificationsModule ??= import('expo-notifications')
     .then((notifications) => {
@@ -206,7 +208,7 @@ function ensureTemperatureChannel(notifications: NotificationsModule): Promise<v
   return ensureAndroidChannel(notifications, TEMP_CHANNEL_ID, 'Body temperature', [0, 280, 120, 280]);
 }
 
-function ensureAndroidChannel(
+export function ensureAndroidChannel(
   notifications: NotificationsModule,
   channelId: string,
   name: string,

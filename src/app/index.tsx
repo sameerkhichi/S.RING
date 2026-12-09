@@ -13,6 +13,7 @@ import {
   StressPanel,
   Thermometer,
 } from '../components/readings';
+import { GoalEditor } from '../components/goalEditor';
 import { SideMenu } from '../components/sideMenu';
 import { Button, Card, colors } from '../components/ui';
 import {
@@ -23,6 +24,7 @@ import {
   stressSummary,
   type MetricSample,
 } from '../model';
+import type { GoalKind } from '../sync/goalAlert';
 import { pauseAutoSync } from '../sync/ringGate';
 import { useAppState } from '../state/AppProvider';
 
@@ -77,8 +79,9 @@ function MenuButton({ onPress }: { onPress: () => void }) {
 }
 
 export default function HomeScreen() {
-  const { busy, settings, lastPayload, scan, recordHeartRate, recordStress, withRing } = useAppState();
+  const { busy, settings, lastPayload, scan, recordHeartRate, recordStress, withRing, saveAppSettings } = useAppState();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<GoalKind | null>(null);
   const [heartPhase, setHeartPhase] = useState<'idle' | 'connecting' | 'live'>('idle');
   const [liveBpm, setLiveBpm] = useState<number | null>(null);
   const [beats, setBeats] = useState<MetricSample[]>([]);
@@ -202,11 +205,16 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
         <Card style={styles.todayCard}>
           <ActivityChart
+            calorieGoal={settings.calorieGoal}
+            onEditGoal={setEditingGoal}
+            onOpenSleep={() => router.push('/sleep')}
+            onOpenStress={() => router.push('/stress')}
             sleep={lastPayload?.sleep ?? []}
+            stepGoal={settings.stepGoal}
             steps={lastPayload?.steps ?? []}
             stress={lastPayload?.stress ?? []}
+            updatedAt={latestToday(lastPayload?.steps ?? [])}
           />
-          <TakenLine timestamp={latestToday(lastPayload?.steps ?? [])} />
           <Button label="Activity history" onPress={() => router.push('/activity')} tone="secondary" />
         </Card>
 
@@ -295,6 +303,17 @@ export default function HomeScreen() {
           tone="secondary"
         />
       </ScrollView>
+      <GoalEditor
+        current={editingGoal === 'calories' ? settings.calorieGoal : settings.stepGoal}
+        kind={editingGoal}
+        onClose={() => setEditingGoal(null)}
+        onSave={(kind, value) => {
+          setEditingGoal(null);
+          void saveAppSettings(
+            kind === 'steps' ? { ...settings, stepGoal: value } : { ...settings, calorieGoal: value },
+          );
+        }}
+      />
       <SideMenu onClose={() => setMenuOpen(false)} open={menuOpen} />
     </View>
   );
@@ -317,8 +336,8 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   todayCard: {
-    gap: 4,
-    padding: 10,
+    gap: 12,
+    padding: 16,
   },
   menuButton: {
     gap: 5,

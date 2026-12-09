@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-nat
 
 import { HEART_RATE_INTERVALS, hasPendingFirmware } from '../ble/ringSettings';
 import { Button, colors } from '../components/ui';
+import { tap } from '../haptics';
 import { shownChecks, shownGesture, type WakeNotice } from '../model';
 import { LOW_BATTERY_MAX_PERCENT, LOW_BATTERY_MIN_PERCENT } from '../sync/batteryAlert';
 import { reportBattery } from '../sync/notifyBattery';
@@ -14,6 +15,7 @@ export default function ControlsScreen() {
   const { busy, settings, lastPayload, saveAppSettings, readRingFirmware, writeRingField, applyRingChecks } = useAppState();
   const [autoSync, setAutoSync] = useState(settings.autoSync);
   const [wakeNotifications, setWakeNotifications] = useState(settings.wakeNotifications);
+  const [goalNotifications, setGoalNotifications] = useState(settings.goalNotifications);
   const [lowBatteryPercent, setLowBatteryPercent] = useState(settings.lowBatteryPercent);
   const draggingBattery = useRef(false);
   const [liveRead, setLiveRead] = useState(false);
@@ -30,6 +32,10 @@ export default function ControlsScreen() {
   useEffect(() => {
     setWakeNotifications(settings.wakeNotifications);
   }, [settings.wakeNotifications]);
+
+  useEffect(() => {
+    setGoalNotifications(settings.goalNotifications);
+  }, [settings.goalNotifications]);
 
   useEffect(() => {
     if (draggingBattery.current) return;
@@ -61,6 +67,12 @@ export default function ControlsScreen() {
   const toggleWakeNotifications = (value: boolean) => {
     setWakeNotifications(value);
     void saveAppSettings({ ...settings, wakeNotifications: value });
+  };
+
+  const toggleGoalNotifications = (value: boolean) => {
+    tap();
+    setGoalNotifications(value);
+    void saveAppSettings({ ...settings, goalNotifications: value });
   };
 
   const commitLowBattery = (percent: number) => {
@@ -135,6 +147,21 @@ export default function ControlsScreen() {
             </Pressable>
           );
         })}
+      </View>
+      <View style={styles.row}>
+        <View style={styles.rowText}>
+          <Text style={styles.label}>Activity goal notifications</Text>
+          <Text style={styles.body}>
+            Get told when you reach your step or calorie goal, or at 9 PM if you did not. Tap a ring on the Today card to set a goal.
+          </Text>
+        </View>
+        <Switch
+          accessibilityLabel="Activity goal notifications"
+          onValueChange={(value) => toggleGoalNotifications(value)}
+          thumbColor={colors.text}
+          trackColor={{ false: colors.line, true: colors.accent }}
+          value={goalNotifications}
+        />
       </View>
       <Text style={styles.label}>Battery</Text>
       <Text style={styles.batteryValue}>{lowBatteryPercent}%</Text>
