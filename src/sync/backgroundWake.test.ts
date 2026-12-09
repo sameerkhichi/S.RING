@@ -37,6 +37,12 @@ test('the background wake patch keeps Expo processing and adds one refresh task'
   const workAt = refresh.indexOf('runBackgroundWork');
   assert.equal(submitAt >= 0 && submitAt < workAt, true);
 
+  // The expiration and completion handlers can race, so the finished flag is locked.
+  const work = patched.slice(patched.indexOf('private func runBackgroundWork'));
+  assert.equal(work.includes('let lock = NSLock()'), true);
+  assert.equal(work.indexOf('lock.lock()') < work.indexOf('finished = true'), true);
+  assert.equal(work.indexOf('finished = true') < work.indexOf('task.setTaskCompleted(success: success)'), true);
+
   assert.equal(patchScheduler(scheduled), scheduled);
   assert.equal(patchDelegate(patched), patched);
 });

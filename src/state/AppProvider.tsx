@@ -31,6 +31,7 @@ import {
   type UploadPayload,
 } from '../model';
 import { markRingAsleep, markSyncCompleted, markUploadAttempted, runAutoSync, setAutoSyncStatusSink, setSyncSnapshotSink } from '../sync/autoSync';
+import { backgroundWakeRunning } from '../sync/backgroundBudget';
 import { syncBackgroundRegistration } from '../sync/backgroundSync';
 import { hydrateBackgroundWake } from '../sync/wakeLog';
 import { ensureNotificationPermission, reportBattery, reportTemperature } from '../sync/notifyBattery';
@@ -76,6 +77,7 @@ type AppContextValue = {
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
+const WAKE_RECHECK_MS = 5000;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -219,6 +221,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const tick = async (allowAndroidService: boolean) => {
       if (cancelled) return;
+      // A background wake owns the ring until it finishes or iOS expires it. Check again shortly.
+      if (backgroundWakeRunning()) {
+        arm(WAKE_RECHECK_MS);
+        return;
+      }
       const result = await runAutoSync({ allowAndroidService });
       if (cancelled) return;
       if (result.message) setStatus(result.message);

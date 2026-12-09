@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import { debugLog } from '../ble/debugLog';
 import { closeRing } from '../ble/ringClient';
 import { runCatchUp } from './autoSync';
-import { beginBackgroundAttempt, noteBackgroundExpired } from './backgroundBudget';
+import { beginBackgroundAttempt, endBackgroundAttempt, noteBackgroundExpired } from './backgroundBudget';
 import { notifyBackgroundWake } from './notifyBattery';
 import { CATCHUP_INTERVAL_MINUTES, PROCESSING_INTERVAL_MINUTES, REFRESH_HISTORY_DAYS, STORED_DAYS } from './schedule';
 import { loadSettings } from './storage';
@@ -61,6 +61,8 @@ if (Platform.OS !== 'web') {
       debugLog(message);
       await recordBackgroundWake(startedAt, message).catch(() => undefined);
       return BackgroundTask.BackgroundTaskResult.Failed;
+    } finally {
+      endBackgroundAttempt();
     }
   });
 }

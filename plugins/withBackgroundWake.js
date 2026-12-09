@@ -252,10 +252,17 @@ public class BackgroundTaskAppDelegateSubscriber: ExpoAppDelegateSubscriber {`,
   }
 
   private func runBackgroundWork(_ task: BGTask, historyDays: Int, rescheduleProcessing: Bool) {
+    // The expiration handler and the completion handler can run on different threads.
+    let lock = NSLock()
     var finished = false
     let finish: (Bool) -> Void = { success in
-      if finished { return }
+      lock.lock()
+      if finished {
+        lock.unlock()
+        return
+      }
       finished = true
+      lock.unlock()
       task.setTaskCompleted(success: success)
     }
     task.expirationHandler = {
