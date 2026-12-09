@@ -12,7 +12,21 @@ import {
 import { temperatureZone } from '../sync/temperatureAlert';
 import { useAppState } from '../state/AppProvider';
 import { firstHistoryParam, historyDateTitle, MonthHistory, type HistoryCell } from './monthHistory';
-import { formatClock, oxygenBand } from './readings';
+import { oxygenBand } from './readings';
+import {
+  COLD_BLUE,
+  HEART_MAX,
+  HEART_MIN,
+  HEART_TICKS,
+  OXYGEN_MAX,
+  OXYGEN_MIN,
+  OXYGEN_TICKS,
+  TEMP_CHART_MAX,
+  TEMP_CHART_MIN,
+  TEMP_CHART_TICKS,
+  TimeChart,
+  type TrendColors,
+} from './timeChart';
 import { colors } from './ui';
 
 export type VitalKind = 'heart' | 'oxygen' | 'temperature';
@@ -26,7 +40,14 @@ const VITALS: Record<
     dayPath: '/heart-day' | '/oxygen-day' | '/temperature-day';
     formatPrimary: (value: number) => string;
     formatExtreme: (value: number) => string;
-    formatSample: (value: number) => string;
+    chart: {
+      min: number;
+      max: number;
+      ticks: number[];
+      unit: string;
+      trend: TrendColors;
+      format?: (value: number) => string;
+    };
     color: (average: number) => string;
   }
 > = {
@@ -37,7 +58,13 @@ const VITALS: Record<
     dayPath: '/heart-day',
     formatPrimary: (value) => `${value}`,
     formatExtreme: (value) => `${value}`,
-    formatSample: (value) => `${value} bpm`,
+    chart: {
+      min: HEART_MIN,
+      max: HEART_MAX,
+      ticks: HEART_TICKS,
+      unit: 'bpm',
+      trend: { up: colors.danger, down: colors.ok },
+    },
     color: () => colors.accent,
   },
   oxygen: {
@@ -47,7 +74,14 @@ const VITALS: Record<
     dayPath: '/oxygen-day',
     formatPrimary: (value) => `${value}`,
     formatExtreme: (value) => `${value}`,
-    formatSample: (value) => `${value}%`,
+    // Higher oxygen is the good direction.
+    chart: {
+      min: OXYGEN_MIN,
+      max: OXYGEN_MAX,
+      ticks: OXYGEN_TICKS,
+      unit: '%',
+      trend: { up: colors.ok, down: colors.danger },
+    },
     color: (average) => oxygenBand(average).color,
   },
   temperature: {
@@ -57,7 +91,15 @@ const VITALS: Record<
     dayPath: '/temperature-day',
     formatPrimary: (value) => value.toFixed(1),
     formatExtreme: (value) => value.toFixed(1),
-    formatSample: (value) => `${value.toFixed(1)}°C`,
+    // Colder is not automatically good, so down is blue rather than green.
+    chart: {
+      min: TEMP_CHART_MIN,
+      max: TEMP_CHART_MAX,
+      ticks: TEMP_CHART_TICKS,
+      unit: '°C',
+      trend: { up: colors.danger, down: COLD_BLUE },
+      format: (value) => value.toFixed(1),
+    },
     color: (average) => temperatureColor(average),
   },
 };
@@ -117,12 +159,16 @@ function DayDetail({
         <Stat label="Peak" value={copy.formatExtreme(record.peak)} />
         <Stat label="Minimum" value={copy.formatExtreme(record.minimum)} />
       </View>
-      {record.samples.map((sample, index) => (
-        <View key={`${sample.timestamp}-${index}`} style={styles.row}>
-          <Text style={styles.time}>{formatClock(sample.timestamp)}</Text>
-          <Text style={styles.reading}>{copy.formatSample(sample.value)}</Text>
-        </View>
-      ))}
+      <TimeChart
+        format={copy.chart.format}
+        label={`${copy.title} over the day`}
+        max={copy.chart.max}
+        min={copy.chart.min}
+        samples={record.samples}
+        ticks={copy.chart.ticks}
+        trend={copy.chart.trend}
+        unit={copy.chart.unit}
+      />
     </>
   );
 }
@@ -186,23 +232,6 @@ const styles = StyleSheet.create({
   value: {
     color: colors.text,
     fontSize: 28,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '700',
-  },
-  row: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  time: {
-    color: colors.muted,
-    fontSize: 16,
-    fontVariant: ['tabular-nums'],
-  },
-  reading: {
-    color: colors.text,
-    fontSize: 16,
     fontVariant: ['tabular-nums'],
     fontWeight: '700',
   },

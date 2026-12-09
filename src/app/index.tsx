@@ -15,7 +15,14 @@ import {
 } from '../components/readings';
 import { SideMenu } from '../components/sideMenu';
 import { Button, Card, colors } from '../components/ui';
-import { latestHeartRate, latestMetric, latestVital, stressDayKey, stressSummary } from '../model';
+import {
+  latestHeartRate,
+  latestMetric,
+  latestVital,
+  stressDayKey,
+  stressSummary,
+  type MetricSample,
+} from '../model';
 import { pauseAutoSync } from '../sync/ringGate';
 import { useAppState } from '../state/AppProvider';
 
@@ -39,7 +46,10 @@ function latestToday(samples: { timestamp: string }[]): string | null {
   return latest;
 }
 
-function plotToday<T extends { timestamp: string }>(samples: T[] | undefined, read: (sample: T) => number): number[] {
+function plotToday<T extends { timestamp: string }>(
+  samples: T[] | undefined,
+  read: (sample: T) => number,
+): MetricSample[] {
   const today = stressDayKey(new Date());
   return [...(samples ?? [])]
     .filter((sample) => {
@@ -47,7 +57,7 @@ function plotToday<T extends { timestamp: string }>(samples: T[] | undefined, re
       return stressDayKey(date) === today && Number.isFinite(read(sample));
     })
     .sort((left, right) => left.timestamp.localeCompare(right.timestamp))
-    .map(read);
+    .map((sample) => ({ timestamp: sample.timestamp, value: read(sample) }));
 }
 
 function MenuButton({ onPress }: { onPress: () => void }) {
@@ -71,7 +81,7 @@ export default function HomeScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [heartPhase, setHeartPhase] = useState<'idle' | 'connecting' | 'live'>('idle');
   const [liveBpm, setLiveBpm] = useState<number | null>(null);
-  const [beats, setBeats] = useState<number[]>([]);
+  const [beats, setBeats] = useState<MetricSample[]>([]);
   const [heartAt, setHeartAt] = useState<number | null>(null);
   const [heartError, setHeartError] = useState<string | null>(null);
   const [stressPhase, setStressPhase] = useState<'idle' | 'measuring'>('idle');
@@ -134,8 +144,11 @@ export default function HomeScreen() {
           if (frame.kind !== 'bpm') return;
           bpmRef.current = frame.bpm;
           setLiveBpm(frame.bpm);
-          setHeartAt(Date.now());
-          setBeats((current) => [...current, frame.bpm].slice(-BEAT_POINTS));
+          const now = Date.now();
+          setHeartAt(now);
+          setBeats((current) =>
+            [...current, { timestamp: new Date(now).toISOString(), value: frame.bpm }].slice(-BEAT_POINTS),
+          );
         });
       });
     } catch (caught) {
@@ -202,7 +215,7 @@ export default function HomeScreen() {
           <HeartRateChart
             bpm={measuringHeart ? liveBpm : storedHeart?.bpm ?? null}
             live={measuringHeart}
-            points={measuringHeart ? beats : plotToday(lastPayload?.heartRate, (sample) => sample.bpm)}
+            samples={measuringHeart ? beats : plotToday(lastPayload?.heartRate, (sample) => sample.bpm)}
           />
           <TakenLine timestamp={heartTaken} />
           {heartError ? <Text style={styles.warning}>{heartError}</Text> : null}

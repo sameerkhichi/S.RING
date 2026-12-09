@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -21,6 +21,7 @@ import {
   type TemperatureTone,
 } from '../sync/temperatureAlert';
 import { debtForNight, scoreSleepNight, sleepDebtLabel } from '../sleepScore';
+import { HEART_MAX, HEART_MIN, HEART_TICKS, STRESS_TICKS, TimeChart } from './timeChart';
 import { colors } from './ui';
 
 const WARN = '#f0c36a';
@@ -34,11 +35,6 @@ const TEMP_BANDS = [
   { high: MODERATE_HYPOTHERMIA_C, low: SEVERE_HYPOTHERMIA_C, color: 'rgba(255,159,110,0.45)' },
   { high: SEVERE_HYPOTHERMIA_C, low: TEMP_MIN, color: 'rgba(255,107,107,0.5)' },
 ];
-const CHART_HEIGHT = 148;
-const SCALE_MIN = 40;
-const SCALE_MAX = 200;
-const SCALE_TICKS = [200, 160, 120, 80, 40];
-const BEAT_SLOT = 18;
 
 const stageColor: Record<SleepStageName, string> = {
   light: '#7fbf8a',
@@ -166,7 +162,6 @@ function ActivityStat({
   );
 }
 
-const STRESS_TICKS = [100, 75, 50, 25, 0];
 
 export function StressPanel({
   summary,
@@ -176,10 +171,10 @@ export function StressPanel({
 }: {
   summary: StressSummary;
   live: number | null;
-  points?: number[];
+  points?: MetricSample[];
   reading?: MetricSample | null;
 }) {
-  const series = points ?? summary.today.map((sample) => sample.value);
+  const series = points ?? summary.today;
   const value = live ?? reading?.value ?? summary.current?.value ?? null;
   const band =
     live !== null ? stressBand(live) : reading ? stressBand(reading.value) : (summary.current?.band ?? null);
@@ -195,7 +190,7 @@ export function StressPanel({
       {series.length === 0 ? (
         <Text style={styles.meta}>{points ? 'No stress yet today.' : 'No daytime stress yet.'}</Text>
       ) : (
-        <SeriesLine max={100} min={0} points={series} ticks={STRESS_TICKS} />
+        <TimeChart label="Stress" max={100} min={0} samples={series} ticks={STRESS_TICKS} />
       )}
       <View style={styles.summaryRow}>
         <View style={styles.summaryStat}>
@@ -229,113 +224,17 @@ export function StressPanel({
   );
 }
 
-const DAY_MINUTES = 24 * 60;
-const DAY_HOURS = [0, 6, 12, 18];
-
 export function StressDayPlot({ samples }: { samples: MetricSample[] }) {
-  const [plotWidth, setPlotWidth] = useState(0);
-  const yFor = (value: number) => {
-    const clamped = Math.max(0, Math.min(100, value));
-    const inset = 8;
-    return inset + ((100 - clamped) / 100) * (CHART_HEIGHT - inset * 2);
-  };
-  const xFor = (minutes: number) => {
-    const inset = 6;
-    if (plotWidth <= inset * 2) return inset;
-    return inset + (minutes / DAY_MINUTES) * (plotWidth - inset * 2);
-  };
-  const coords =
-    plotWidth === 0
-      ? []
-      : samples.map((sample) => ({
-          x: xFor(minutesOfDay(sample.timestamp)),
-          y: yFor(sample.value),
-        }));
-
-  return (
-    <View style={styles.bpmScaleRow}>
-      <View style={styles.bpmAxis}>
-        {STRESS_TICKS.map((tick) => (
-          <Text key={tick} style={[styles.bpmTick, { top: yFor(tick) - 7 }]}>
-            {tick}
-          </Text>
-        ))}
-      </View>
-      <View style={styles.dayPlotColumn}>
-        <View style={styles.bpmPlot} onLayout={(event) => setPlotWidth(event.nativeEvent.layout.width)}>
-          {STRESS_TICKS.map((tick) => (
-            <View key={tick} style={[styles.bpmGrid, { top: yFor(tick) }]} />
-          ))}
-          {coords.slice(1).map((point, index) => {
-            const previous = coords[index];
-            if (!previous) return null;
-            const dx = point.x - previous.x;
-            const dy = point.y - previous.y;
-            const length = Math.hypot(dx, dy);
-            const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-            return (
-              <View
-                key={`line-${index}`}
-                style={[
-                  styles.bpmSegment,
-                  {
-                    left: (previous.x + point.x) / 2 - length / 2,
-                    top: (previous.y + point.y) / 2 - 1,
-                    width: length,
-                    transform: [{ rotate: `${angle}deg` }],
-                  },
-                ]}
-              />
-            );
-          })}
-          {coords.map((point, index) => {
-            const latest = index === coords.length - 1;
-            const size = latest ? 12 : 8;
-            return (
-              <View
-                key={`node-${index}`}
-                style={[
-                  styles.bpmNode,
-                  latest && styles.bpmNodeLatest,
-                  { height: size, left: point.x - size / 2, top: point.y - size / 2, width: size },
-                ]}
-              />
-            );
-          })}
-        </View>
-        <View style={styles.dayHours}>
-          {plotWidth === 0
-            ? null
-            : DAY_HOURS.map((hour) => (
-                <Text key={hour} style={[styles.dayHour, { left: Math.max(0, xFor(hour * 60) - 12) }]}>
-                  {hourLabel(hour)}
-                </Text>
-              ))}
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function minutesOfDay(timestamp: string): number {
-  const date = new Date(timestamp);
-  return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
-}
-
-function hourLabel(hour: number): string {
-  if (hour === 0) return '12a';
-  if (hour === 12) return '12p';
-  if (hour < 12) return `${hour}a`;
-  return `${hour - 12}p`;
+  return <TimeChart label="Stress over the day" max={100} min={0} samples={samples} ticks={STRESS_TICKS} />;
 }
 
 export function HeartRateChart({
   bpm,
-  points,
+  samples,
   live,
 }: {
   bpm: number | null;
-  points: number[];
+  samples: MetricSample[];
   live: boolean;
 }) {
   return (
@@ -347,10 +246,18 @@ export function HeartRateChart({
           <Text style={styles.meta}>bpm</Text>
         </View>
       </View>
-      {points.length === 0 ? (
+      {samples.length === 0 ? (
         <Text style={styles.meta}>{live ? 'Measuring. The first beat takes a few seconds.' : 'No heart rate yet today.'}</Text>
       ) : (
-        <SeriesLine max={SCALE_MAX} min={SCALE_MIN} points={points} ticks={SCALE_TICKS} />
+        <TimeChart
+          label="Heart rate"
+          max={HEART_MAX}
+          min={HEART_MIN}
+          mode={live ? 'recent' : 'day'}
+          samples={samples}
+          ticks={HEART_TICKS}
+          unit="bpm"
+        />
       )}
     </View>
   );
@@ -400,81 +307,6 @@ function PulsingHeart({ bpm }: { bpm: number | null }) {
   }, [beating, scale]);
 
   return <Animated.Text style={[styles.heartGlyph, { transform: [{ scale }] }]}>❤️</Animated.Text>;
-}
-
-function SeriesLine({
-  points,
-  min,
-  max,
-  ticks,
-}: {
-  points: number[];
-  min: number;
-  max: number;
-  ticks: number[];
-}) {
-  const [plotWidth, setPlotWidth] = useState(0);
-  const capacity = Math.max(1, Math.floor(plotWidth / BEAT_SLOT));
-  const visible = plotWidth === 0 ? [] : points.slice(-capacity);
-  const yFor = (value: number) => {
-    const clamped = Math.max(min, Math.min(max, value));
-    const inset = 8;
-    return inset + ((max - clamped) / (max - min)) * (CHART_HEIGHT - inset * 2);
-  };
-  const coords = visible.map((value, index) => ({ x: index * BEAT_SLOT + BEAT_SLOT / 2, y: yFor(value) }));
-
-  return (
-    <View style={styles.bpmScaleRow}>
-      <View style={styles.bpmAxis}>
-        {ticks.map((tick) => (
-          <Text key={tick} style={[styles.bpmTick, { top: yFor(tick) - 7 }]}>
-            {tick}
-          </Text>
-        ))}
-      </View>
-      <View style={styles.bpmPlot} onLayout={(event) => setPlotWidth(event.nativeEvent.layout.width)}>
-        {ticks.map((tick) => (
-          <View key={tick} style={[styles.bpmGrid, { top: yFor(tick) }]} />
-        ))}
-        {coords.slice(1).map((point, index) => {
-          const previous = coords[index];
-          if (!previous) return null;
-          const dx = point.x - previous.x;
-          const dy = point.y - previous.y;
-          const length = Math.hypot(dx, dy);
-          const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-          return (
-            <View
-              key={`line-${index}`}
-              style={[
-                styles.bpmSegment,
-                {
-                  left: (previous.x + point.x) / 2 - length / 2,
-                  top: (previous.y + point.y) / 2 - 1,
-                  width: length,
-                  transform: [{ rotate: `${angle}deg` }],
-                },
-              ]}
-            />
-          );
-        })}
-        {coords.map((point, index) => {
-          const latest = index === coords.length - 1;
-          const size = latest ? 12 : 8;
-          return (
-            <View
-              key={`node-${index}`}
-              style={[
-                styles.bpmNode,
-                latest && styles.bpmNodeLatest,
-                { height: size, left: point.x - size / 2, top: point.y - size / 2, width: size },
-              ]}
-            />
-          );
-        })}
-      </View>
-    </View>
-  );
 }
 
 export function OxygenMeter({ spo2 }: { spo2: number | null }) {
@@ -768,63 +600,6 @@ const styles = StyleSheet.create({
   heartGlyph: {
     fontSize: 36,
     lineHeight: 42,
-  },
-  bpmScaleRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  bpmAxis: {
-    height: CHART_HEIGHT,
-    width: 32,
-  },
-  bpmTick: {
-    color: colors.muted,
-    fontSize: 11,
-    position: 'absolute',
-    right: 0,
-    textAlign: 'right',
-    width: 32,
-  },
-  bpmPlot: {
-    flex: 1,
-    height: CHART_HEIGHT,
-  },
-  dayPlotColumn: {
-    flex: 1,
-    gap: 4,
-  },
-  dayHours: {
-    height: 16,
-  },
-  dayHour: {
-    color: colors.muted,
-    fontSize: 11,
-    position: 'absolute',
-    top: 0,
-    width: 28,
-  },
-  bpmGrid: {
-    backgroundColor: colors.line,
-    height: 1,
-    left: 0,
-    position: 'absolute',
-    right: 0,
-  },
-  bpmSegment: {
-    backgroundColor: colors.accent,
-    height: 2,
-    position: 'absolute',
-  },
-  bpmNode: {
-    backgroundColor: colors.bg,
-    borderColor: colors.accent,
-    borderRadius: 99,
-    borderWidth: 2,
-    position: 'absolute',
-  },
-  bpmNodeLatest: {
-    backgroundColor: colors.accent,
-    borderColor: colors.text,
   },
   meter: {
     height: 22,
