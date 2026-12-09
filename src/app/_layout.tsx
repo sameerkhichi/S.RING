@@ -42,11 +42,12 @@ export default function RootLayout() {
           headerTitleStyle: { fontWeight: '700' },
         }}
       >
-        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="index" options={{ headerShown: false, title: 'Home' }} />
         <Stack.Screen
           name="dashboard"
           options={{
             title: 'Vitals',
+            headerBackTitle: 'Home',
             animation: 'fade_from_bottom',
             headerRight: () => <SettingsButton />,
             ...glassHeader,

@@ -295,7 +295,7 @@ export default function HomeScreen() {
       </View>
 
       <FadeIn delay={600} style={[styles.hint, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
-        <Text style={styles.hintText}>Tap the ring for your vitals  ·  Hold to sync</Text>
+        <Text style={styles.hintText}>Tap to view vitals  -  Press and hold to sync</Text>
       </FadeIn>
 
       <SideMenu onClose={() => setMenuOpen(false)} open={menuOpen} />
