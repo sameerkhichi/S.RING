@@ -39,6 +39,8 @@ export const colors = {
   calories: '#ff7a45',
 };
 
+const TINT_HEIGHT = 150;
+
 let gradientCount = 0;
 
 function useGradientId(): string {
@@ -63,15 +65,16 @@ export function Card({
   return (
     <View style={[styles.card, style]}>
       {tint ? (
-        <Svg height="100%" pointerEvents="none" style={StyleSheet.absoluteFill} width="100%">
+        // A fixed-height wash from the top edge, so tall and short cards are shaded alike.
+        <Svg height={TINT_HEIGHT} pointerEvents="none" style={styles.tint} width="100%">
           <Defs>
-            <LinearGradient id={gradientId} x1="0" x2="0.9" y1="0" y2="1">
-              <Stop offset="0" stopColor={tint} stopOpacity={0.2} />
-              <Stop offset="0.55" stopColor={tint} stopOpacity={0.03} />
+            <LinearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+              <Stop offset="0" stopColor={tint} stopOpacity={0.08} />
+              <Stop offset="0.5" stopColor={tint} stopOpacity={0.025} />
               <Stop offset="1" stopColor={tint} stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect fill={`url(#${gradientId})`} height="100%" width="100%" x="0" y="0" />
+          <Rect fill={`url(#${gradientId})`} height={TINT_HEIGHT} width="100%" x="0" y="0" />
         </Svg>
       ) : null}
       <View pointerEvents="none" style={styles.sheen} />
@@ -119,7 +122,7 @@ export function MetricCard({
       >
         <Card style={[styles.metric, style]} tint={color}>
           <View style={styles.metricHeader}>
-            <View style={[styles.metricBadge, { backgroundColor: `${color}26` }]}>
+            <View style={[styles.metricBadge, { backgroundColor: `${color}1c` }]}>
               <Icon color={color} size={18} />
             </View>
             <View style={styles.metricTitleBox}>
@@ -165,7 +168,7 @@ export function RoundButton({
       }}
       style={({ pressed }) => [
         styles.round,
-        { backgroundColor: `${color}2e`, borderColor: `${color}66` },
+        { backgroundColor: `${color}1f`, borderColor: `${color}40` },
         disabled && styles.disabled,
         pressed && styles.roundPressed,
       ]}
@@ -265,8 +268,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 16,
   },
+  tint: {
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
   sheen: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.07)',
     height: 1,
     left: 24,
     position: 'absolute',

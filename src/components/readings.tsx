@@ -754,7 +754,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   tile: {
-    backgroundColor: colors.bg,
+    backgroundColor: 'rgba(255,255,255,0.03)',
     borderColor: colors.line,
     borderRadius: 14,
     borderWidth: 1,
