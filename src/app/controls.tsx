@@ -151,9 +151,6 @@ export default function ControlsScreen() {
       <View style={styles.row}>
         <View style={styles.rowText}>
           <Text style={styles.label}>Activity goal notifications</Text>
-          <Text style={styles.body}>
-            Get told when you reach your step or calorie goal, or at 9 PM if you did not. Tap a ring on the Today card to set a goal.
-          </Text>
         </View>
         <Switch
           accessibilityLabel="Activity goal notifications"

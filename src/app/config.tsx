@@ -185,11 +185,8 @@ export default function ConfigScreen() {
         </Card>
 
         <Card>
-          <Text style={styles.label}>Body profile</Text>
-          <Text style={styles.meta}>
-            Optional. Used on this phone for total calories, a personalized active estimate, distance, and sleep need.
-            It is not sent to the ring. The endpoint only receives the calculated numbers.
-          </Text>
+          <Text style={styles.label}>Details</Text>
+          <Text style={styles.meta}>This information is used for calculations and is never publicized or collected.</Text>
           <BodyProfileForm
             disabled={busy}
             onSave={(profile) => void saveAppSettings({ ...settings, profile })}
