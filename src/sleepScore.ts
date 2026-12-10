@@ -124,12 +124,19 @@ export function scoreSleepNight(night: SleepNight, age?: number | null): SleepSc
   return { score, label: scoreLabel(score), endedInDeepSleep: parts.endedInDeepSleep };
 }
 
-export function annotateSleep(nights: SleepNight[], age?: number | null): ScoredSleepNight[] {
+// `debtResetAt` is when the person cleared their debt. Nights that started at or before it carry none.
+export function annotateSleep(nights: SleepNight[], age?: number | null, debtResetAt?: string | null): ScoredSleepNight[] {
   const debt = new Map<SleepNight, number>();
   const need = sleepBands(age).needMinutes;
+  const resetMs = debtResetAt ? Date.parse(debtResetAt) : Number.NaN;
   const ordered = [...nights].sort((left, right) => left.startedAt.localeCompare(right.startedAt));
   let balance = 0;
   for (const night of ordered) {
+    if (Number.isFinite(resetMs) && Date.parse(night.startedAt) <= resetMs) {
+      balance = 0;
+      debt.set(night, 0);
+      continue;
+    }
     balance = Math.min(0, balance + night.minutesAsleep - need);
     debt.set(night, balance < 0 ? -balance : 0);
   }
@@ -145,10 +152,19 @@ export function annotateSleep(nights: SleepNight[], age?: number | null): Scored
   });
 }
 
-export function debtForNight(nights: SleepNight[], night: SleepNight, age?: number | null): number {
+export function debtForNight(
+  nights: SleepNight[],
+  night: SleepNight,
+  age?: number | null,
+  debtResetAt?: string | null,
+): number {
   const index = nights.indexOf(night);
-  if (index < 0) return Math.max(0, sleepBands(age).needMinutes - night.minutesAsleep);
-  return annotateSleep(nights, age)[index]?.sleepDebtMinutes ?? 0;
+  if (index < 0) {
+    const resetMs = debtResetAt ? Date.parse(debtResetAt) : Number.NaN;
+    if (Number.isFinite(resetMs) && Date.parse(night.startedAt) <= resetMs) return 0;
+    return Math.max(0, sleepBands(age).needMinutes - night.minutesAsleep);
+  }
+  return annotateSleep(nights, age, debtResetAt)[index]?.sleepDebtMinutes ?? 0;
 }
 
 export function sleepDebtLabel(minutes: number): string {

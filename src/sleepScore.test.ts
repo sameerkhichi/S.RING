@@ -147,6 +147,26 @@ test('extra sleep pays debt down and does not become a credit', () => {
   assert.equal(afterPayoff[2]?.sleepDebtMinutes, 80);
 });
 
+test('resetting sleep debt clears earlier nights and counts later ones fresh', () => {
+  const short = nightOf({
+    startedAt: '2026-11-05T23:00:00.000Z',
+    endedAt: '2026-11-06T06:40:00.000Z',
+    minutesAsleep: 400,
+  });
+  const laterShort = nightOf({
+    startedAt: '2026-11-07T23:00:00.000Z',
+    endedAt: '2026-11-08T06:00:00.000Z',
+    minutesAsleep: 420,
+  });
+  const resetAt = '2026-11-07T12:00:00.000Z';
+
+  const result = annotateSleep([short, laterShort], undefined, resetAt);
+  assert.equal(result[0]?.sleepDebtMinutes, 0);
+  assert.equal(result[1]?.sleepDebtMinutes, 60);
+  assert.equal(annotateSleep([short, laterShort], undefined, null)[1]?.sleepDebtMinutes, 140);
+  assert.equal(debtForNight([short], short, undefined, resetAt), 0);
+});
+
 test('without an age, and for ages 18 to 39, the adult bands apply', () => {
   assert.deepEqual(sleepBands(null), sleepBands(undefined));
   assert.deepEqual(sleepBands(25), sleepBands(null));

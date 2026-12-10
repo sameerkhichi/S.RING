@@ -549,13 +549,15 @@ export function SleepNightSummary({
   night,
   nights,
   age = null,
+  debtResetAt = null,
 }: {
   night: SleepNight;
   nights?: SleepNight[];
   age?: number | null;
+  debtResetAt?: string | null;
 }) {
   const quality = scoreSleepNight(night, age);
-  const debtMinutes = debtForNight(nights ?? [night], night, age);
+  const debtMinutes = debtForNight(nights ?? [night], night, age, debtResetAt);
   const legend: SleepStageName[] = ['deep', 'light', 'rem', 'awake'];
   if (night.minutesUnknown > 0) legend.push('unknown');
 

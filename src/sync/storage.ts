@@ -53,6 +53,10 @@ export async function loadSettings(): Promise<AppSettings> {
     calorieGoal: goalFrom('calories', parsed.calorieGoal),
     goalNotifications: typeof parsed.goalNotifications === 'boolean' ? parsed.goalNotifications : true,
     profile: profileFrom(parsed.profile),
+    sleepDebtResetAt:
+      typeof parsed.sleepDebtResetAt === 'string' && Number.isFinite(Date.parse(parsed.sleepDebtResetAt))
+        ? parsed.sleepDebtResetAt
+        : null,
   };
 }
 

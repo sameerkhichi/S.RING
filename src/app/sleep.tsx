@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatClock, formatDuration, stageLabel } from '../components/readings';
 import { Button, Card, colors } from '../components/ui';
@@ -10,10 +10,24 @@ import { annotateSleep, sleepDebtLabel, type ScoredSleepNight } from '../sleepSc
 import { useAppState } from '../state/AppProvider';
 
 export default function SleepScreen() {
-  const { busy, settings, lastPayload, sync } = useAppState();
+  const { busy, settings, lastPayload, sync, saveAppSettings } = useAppState();
   const nights = lastPayload?.sleep ?? [];
-  const scored = annotateSleep(nights, ageOn(settings.profile.birthday));
+  const scored = annotateSleep(nights, ageOn(settings.profile.birthday), settings.sleepDebtResetAt);
   const newestStart = scored.reduce((latest, night) => (night.startedAt > latest ? night.startedAt : latest), '');
+  const currentDebt = scored.find((night) => night.startedAt === newestStart)?.sleepDebtMinutes ?? 0;
+
+  const resetDebt = () => {
+    Alert.alert('Reset sleep debt?', 'Debt starts again from zero with your next night. Saved nights and scores stay.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reset',
+        style: 'destructive',
+        onPress: () => {
+          void saveAppSettings({ ...settings, sleepDebtResetAt: new Date().toISOString() });
+        },
+      },
+    ]);
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
@@ -28,6 +42,17 @@ export default function SleepScreen() {
           void sync();
         }}
       />
+
+      {scored.length > 0 ? (
+        <Card>
+          <Text style={styles.label}>Sleep debt</Text>
+          <Text style={styles.summaryValue}>{sleepDebtLabel(currentDebt)}</Text>
+          {settings.sleepDebtResetAt ? (
+            <Text style={styles.meta}>{`Last reset ${resetLabel(settings.sleepDebtResetAt)}`}</Text>
+          ) : null}
+          <Button disabled={currentDebt <= 0} label="Reset sleep debt" onPress={resetDebt} tone="secondary" />
+        </Card>
+      ) : null}
 
       {scored.length === 0 ? (
         <Card>
@@ -257,6 +282,12 @@ function nightDateLabel(night: SleepNight): string {
   const endLabel = end.toLocaleDateString(undefined, options);
   if (start.toDateString() === end.toDateString()) return startLabel;
   return `${startLabel} – ${endLabel}`;
+}
+
+function resetLabel(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  return `${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${formatClock(iso)}`;
 }
 
 function scoreColor(label: ScoredSleepNight['scoreLabel']): string {

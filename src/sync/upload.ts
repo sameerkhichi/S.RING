@@ -73,10 +73,10 @@ export type UploadBody = Record<string, unknown>;
 
 export function shapeUpload(settings: AppSettings, payload: UploadPayload, now = new Date()): UploadBody {
   const profile = settings.profile ?? emptyProfile;
-  const raw = rawBody(payload, ageOn(profile.birthday, now));
+  const raw = rawBody(payload, ageOn(profile.birthday, now), settings.sleepDebtResetAt ?? null);
   const mode = settings.uploadMode ?? 'raw';
   if (mode === 'raw') return raw;
-  const processed = processedSummary(payload, settings.processedWindow ?? 'all', now, profile);
+  const processed = processedSummary(payload, settings.processedWindow ?? 'all', now, profile, settings.sleepDebtResetAt ?? null);
   if (mode === 'processed') {
     return {
       source: payload.source,
@@ -93,11 +93,12 @@ export function processedSummary(
   window: ProcessedWindow,
   now = new Date(),
   profile: BodyProfile = emptyProfile,
+  debtResetAt: string | null = null,
 ): ProcessedSummary {
   const keys = dayKeys(window, now);
   const range = windowRange(window, now);
   const summary = stressSummary(payload.stress ?? [], payload.sleep ?? [], now);
-  const scored = annotateSleep(payload.sleep ?? [], ageOn(profile.birthday, now));
+  const scored = annotateSleep(payload.sleep ?? [], ageOn(profile.birthday, now), debtResetAt);
   const nights = scored.filter((night) => overlaps(night, range));
   const newest = [...nights].sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
 
@@ -128,10 +129,10 @@ export function processedSummary(
   };
 }
 
-function rawBody(payload: UploadPayload, age: number | null): UploadBody {
+function rawBody(payload: UploadPayload, age: number | null, debtResetAt: string | null): UploadBody {
   return {
     ...payload,
-    sleep: payload.sleep.length === 0 ? [] : annotateSleep(payload.sleep, age),
+    sleep: payload.sleep.length === 0 ? [] : annotateSleep(payload.sleep, age, debtResetAt),
   };
 }
 

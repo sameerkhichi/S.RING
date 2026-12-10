@@ -338,6 +338,7 @@ export default function DashboardScreen() {
             {night ? (
               <SleepNightSummary
                 age={ageOn(settings.profile.birthday)}
+                debtResetAt={settings.sleepDebtResetAt}
                 night={night}
                 nights={lastPayload?.sleep ?? []}
               />

@@ -67,6 +67,8 @@ export type AppSettings = {
   goalNotifications: boolean;
   // Stays on the phone. It sharpens calories, distance, and the sleep score.
   profile: BodyProfile;
+  // When the person last reset their sleep debt. Nights that started before it carry no debt.
+  sleepDebtResetAt: string | null;
 };
 
 export type BatteryReading = {
@@ -867,6 +869,7 @@ export const defaultSettings: AppSettings = {
   calorieGoal: 500,
   goalNotifications: true,
   profile: emptyProfile,
+  sleepDebtResetAt: null,
 };
 
 export function checksFromFirmware(previous: RingChecks, read: FirmwareRead): RingChecks {
