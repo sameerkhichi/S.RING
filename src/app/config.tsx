@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useRingServices } from '../ble/ringServices';
+import { BodyProfileForm } from '../components/profileForm';
 import { Button, Card, colors } from '../components/ui';
 import type { ProcessedWindow, UploadMode } from '../model';
 import { useAppState } from '../state/AppProvider';
@@ -112,6 +113,7 @@ export default function ConfigScreen() {
     <View style={styles.screen}>
       <ScrollView
         contentContainerStyle={[styles.content, waiting ? { paddingBottom: 96 + insets.bottom } : null]}
+        keyboardShouldPersistTaps="handled"
         style={styles.screen}
       >
         <Card>
@@ -180,6 +182,19 @@ export default function ConfigScreen() {
           )}
           <Button label="View waiting readings" onPress={() => router.push('/queue')} tone="secondary" />
           <Button label="API settings" onPress={() => router.push('/settings')} tone="secondary" />
+        </Card>
+
+        <Card>
+          <Text style={styles.label}>Body profile</Text>
+          <Text style={styles.meta}>
+            Optional. Used on this phone for total calories, a personalized active estimate, distance, and sleep need.
+            It is not sent to the ring. The Arduino only receives the calculated numbers.
+          </Text>
+          <BodyProfileForm
+            disabled={busy}
+            onSave={(profile) => void saveAppSettings({ ...settings, profile })}
+            profile={settings.profile}
+          />
         </Card>
 
         {waiting ? null : (

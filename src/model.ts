@@ -6,6 +6,7 @@ import {
   type SettingField,
   type SettingPatch,
 } from './ble/ringSettings';
+import { emptyProfile, type BodyProfile } from './profile';
 
 export const RING_HEART_RATE_MINUTES = 5;
 
@@ -64,6 +65,8 @@ export type AppSettings = {
   stepGoal: number;
   calorieGoal: number;
   goalNotifications: boolean;
+  // Stays on the phone. It sharpens calories, distance, and the sleep score.
+  profile: BodyProfile;
 };
 
 export type BatteryReading = {
@@ -863,6 +866,7 @@ export const defaultSettings: AppSettings = {
   stepGoal: 10000,
   calorieGoal: 500,
   goalNotifications: true,
+  profile: emptyProfile,
 };
 
 export function checksFromFirmware(previous: RingChecks, read: FirmwareRead): RingChecks {

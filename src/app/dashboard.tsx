@@ -35,6 +35,7 @@ import {
   stressSummary,
   type MetricSample,
 } from '../model';
+import { ageOn } from '../profile';
 import type { GoalKind } from '../sync/goalAlert';
 import { pauseAutoSync } from '../sync/ringGate';
 import { useAppState } from '../state/AppProvider';
@@ -231,6 +232,7 @@ export default function DashboardScreen() {
             <ActivityChart
               calorieGoal={settings.calorieGoal}
               onEditGoal={setEditingGoal}
+              profile={settings.profile}
               onOpenSleep={() => router.push('/sleep')}
               onOpenStress={() => router.push('/stress')}
               sleep={lastPayload?.sleep ?? []}
@@ -334,7 +336,11 @@ export default function DashboardScreen() {
         <FadeIn delay={350}>
           <MetricCard color={colors.sleep} icon={MoonIcon} onPress={() => router.push('/sleep')} title="Sleep">
             {night ? (
-              <SleepNightSummary night={night} nights={lastPayload?.sleep ?? []} />
+              <SleepNightSummary
+                age={ageOn(settings.profile.birthday)}
+                night={night}
+                nights={lastPayload?.sleep ?? []}
+              />
             ) : (
               <Text style={styles.meta}>No night stored yet. Sync while the ring is nearby.</Text>
             )}
@@ -356,7 +362,12 @@ export default function DashboardScreen() {
       <GoalEditor
         current={editingGoal === 'calories' ? settings.calorieGoal : settings.stepGoal}
         kind={editingGoal}
+        onAddDetails={() => {
+          setEditingGoal(null);
+          router.push('/config');
+        }}
         onClose={() => setEditingGoal(null)}
+        profile={settings.profile}
         onSave={(kind, value) => {
           setEditingGoal(null);
           void saveAppSettings(

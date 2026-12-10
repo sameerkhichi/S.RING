@@ -1,5 +1,6 @@
 import {
   activityHistoryDays,
+  type ActivityHistoryDay,
   heartRateHistoryDays,
   spo2HistoryDays,
   stressDayKey,
@@ -11,6 +12,7 @@ import {
   type SleepNight,
   type UploadPayload,
 } from '../model';
+import { ageOn, emptyProfile, energyForDay, type BodyProfile } from '../profile';
 import { annotateSleep, type ScoredSleepNight, type SleepScoreLabel } from '../sleepScore';
 
 export type ProcessedDay = {
@@ -20,11 +22,18 @@ export type ProcessedDay = {
   minimum: number;
 };
 
+// calories and distanceMeters are the ring's own numbers. The rest come from the body profile, which stays on
+// the phone. A field is null when the profile lacks what it needs. Totals for today only count the day so far.
 export type ProcessedActivityDay = {
   key: string;
   steps: number;
   calories: number;
   distanceMeters: number;
+  activeCalories: number;
+  restingCalories: number | null;
+  totalCalories: number | null;
+  strideDistanceMeters: number | null;
+  personalized: boolean;
 };
 
 export type ProcessedSleepNight = {
@@ -63,10 +72,11 @@ export type ProcessedSummary = {
 export type UploadBody = Record<string, unknown>;
 
 export function shapeUpload(settings: AppSettings, payload: UploadPayload, now = new Date()): UploadBody {
-  const raw = rawBody(payload);
+  const profile = settings.profile ?? emptyProfile;
+  const raw = rawBody(payload, ageOn(profile.birthday, now));
   const mode = settings.uploadMode ?? 'raw';
   if (mode === 'raw') return raw;
-  const processed = processedSummary(payload, settings.processedWindow ?? 'all', now);
+  const processed = processedSummary(payload, settings.processedWindow ?? 'all', now, profile);
   if (mode === 'processed') {
     return {
       source: payload.source,
@@ -78,11 +88,16 @@ export function shapeUpload(settings: AppSettings, payload: UploadPayload, now =
   return { ...raw, processed };
 }
 
-export function processedSummary(payload: UploadPayload, window: ProcessedWindow, now = new Date()): ProcessedSummary {
+export function processedSummary(
+  payload: UploadPayload,
+  window: ProcessedWindow,
+  now = new Date(),
+  profile: BodyProfile = emptyProfile,
+): ProcessedSummary {
   const keys = dayKeys(window, now);
   const range = windowRange(window, now);
   const summary = stressSummary(payload.stress ?? [], payload.sleep ?? [], now);
-  const scored = annotateSleep(payload.sleep ?? []);
+  const scored = annotateSleep(payload.sleep ?? [], ageOn(profile.birthday, now));
   const nights = scored.filter((night) => overlaps(night, range));
   const newest = [...nights].sort((left, right) => right.startedAt.localeCompare(left.startedAt))[0];
 
@@ -93,7 +108,7 @@ export function processedSummary(payload: UploadPayload, window: ProcessedWindow
     temperature: daysIn(temperatureHistoryDays(payload.vitalSpots ?? []), keys),
     activity: activityHistoryDays(payload.steps ?? [])
       .filter((day) => !keys || keys.has(day.key))
-      .map(({ key, steps, calories, distanceMeters }) => ({ key, steps, calories, distanceMeters })),
+      .map((day) => activityRow(day, profile, now)),
     stress: {
       current: summary.current,
       average: summary.average,
@@ -113,11 +128,30 @@ export function processedSummary(payload: UploadPayload, window: ProcessedWindow
   };
 }
 
-function rawBody(payload: UploadPayload): UploadBody {
+function rawBody(payload: UploadPayload, age: number | null): UploadBody {
   return {
     ...payload,
-    sleep: payload.sleep.length === 0 ? [] : annotateSleep(payload.sleep),
+    sleep: payload.sleep.length === 0 ? [] : annotateSleep(payload.sleep, age),
   };
+}
+
+function activityRow(day: ActivityHistoryDay, profile: BodyProfile, now: Date): ProcessedActivityDay {
+  const energy = energyForDay(day.samples, day.key, profile, now);
+  return {
+    key: day.key,
+    steps: day.steps,
+    calories: day.calories,
+    distanceMeters: day.distanceMeters,
+    activeCalories: Math.round(energy.activeCalories),
+    restingCalories: roundOrNull(energy.restingCalories),
+    totalCalories: roundOrNull(energy.totalCalories),
+    strideDistanceMeters: profile.heightCm === null ? null : Math.round(energy.distanceMeters),
+    personalized: energy.personalized,
+  };
+}
+
+function roundOrNull(value: number | null): number | null {
+  return value === null ? null : Math.round(value);
 }
 
 function daysIn(rows: Array<{ key: string; average: number; peak: number; minimum: number }>, keys: Set<string> | null): ProcessedDay[] {

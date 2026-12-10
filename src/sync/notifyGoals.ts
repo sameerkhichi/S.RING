@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 
 import { debugLog } from '../ble/debugLog';
 import { activityForLocalDay, type AppSettings, type StepSample } from '../model';
+import { todayEnergy } from '../profile';
 import {
   goalHitCopy,
   goalMissCopy,
@@ -19,7 +20,7 @@ const KINDS: GoalKind[] = ['steps', 'calories'];
 
 let loggedMissingPermission = false;
 
-type GoalSettings = Pick<AppSettings, 'stepGoal' | 'calorieGoal' | 'goalNotifications'>;
+type GoalSettings = Pick<AppSettings, 'stepGoal' | 'calorieGoal' | 'goalNotifications' | 'profile'>;
 
 export function reportGoals(steps: StepSample[], settings: GoalSettings): Promise<void> {
   return enqueueDelivery(() => deliverGoals(steps, settings));
@@ -36,7 +37,7 @@ async function deliverGoals(steps: StepSample[], settings: GoalSettings): Promis
     const previous = await loadNotice();
     const decision = nextGoalNotice(
       previous,
-      { steps: Math.round(activity.steps), calories: Math.round(activity.calories) },
+      { steps: Math.round(activity.steps), calories: Math.round(todayEnergy(steps, settings.profile, now).active) },
       { steps: settings.stepGoal, calories: settings.calorieGoal },
       settings.goalNotifications,
       now,

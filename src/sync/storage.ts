@@ -17,6 +17,7 @@ import {
   type RingChecks,
   type UploadPayload,
 } from '../model';
+import { profileFrom } from '../profile';
 import type { PendingUpload } from './queue';
 import { batteryThresholdFrom } from './batteryAlert';
 import { goalFrom } from './goalAlert';
@@ -51,6 +52,7 @@ export async function loadSettings(): Promise<AppSettings> {
     stepGoal: goalFrom('steps', parsed.stepGoal),
     calorieGoal: goalFrom('calories', parsed.calorieGoal),
     goalNotifications: typeof parsed.goalNotifications === 'boolean' ? parsed.goalNotifications : true,
+    profile: profileFrom(parsed.profile),
   };
 }
 

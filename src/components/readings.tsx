@@ -23,6 +23,7 @@ import {
   temperatureZone,
   type TemperatureTone,
 } from '../sync/temperatureAlert';
+import { ageOn, todayEnergy, type BodyProfile } from '../profile';
 import { debtForNight, scoreSleepNight, sleepDebtLabel } from '../sleepScore';
 import { goalProgress, type GoalKind } from '../sync/goalAlert';
 import { HeartIcon } from './icons';
@@ -114,6 +115,7 @@ export function ActivityChart({
   sleep = [],
   stepGoal,
   calorieGoal,
+  profile,
   onEditGoal,
   onOpenSleep,
   onOpenStress,
@@ -123,23 +125,27 @@ export function ActivityChart({
   sleep?: SleepNight[];
   stepGoal: number;
   calorieGoal: number;
+  profile: BodyProfile;
   onEditGoal: (kind: GoalKind) => void;
   onOpenSleep: () => void;
   onOpenStress: () => void;
 }) {
   const today = activityForLocalDay(steps);
+  const energy = todayEnergy(steps, profile);
   const latestStress = latestMetricForLocalDay(stress);
   const night = latestNight(sleep);
-  const quality = night ? scoreSleepNight(night) : null;
+  const quality = night ? scoreSleepNight(night, ageOn(profile.birthday)) : null;
   const band = latestStress ? stressBand(latestStress.value) : null;
-  const calories = Math.round(today.calories);
+  const calories = Math.round(energy.active);
+  const calorieDetail =
+    energy.total === null ? 'kcal active' : `kcal active\n${formatCount(energy.total)} kcal total`;
 
   return (
     <View style={styles.activityBlock}>
       <View style={styles.activityRow}>
         <GoalRing
           color={colors.activity}
-          detail={formatDistance(today.distanceMeters)}
+          detail={formatDistance(energy.distanceMeters)}
           goal={stepGoal}
           label="Steps"
           onPress={() => onEditGoal('steps')}
@@ -147,7 +153,7 @@ export function ActivityChart({
         />
         <GoalRing
           color={colors.calories}
-          detail="kcal burned"
+          detail={calorieDetail}
           goal={calorieGoal}
           label="Calories"
           onPress={() => onEditGoal('calories')}
@@ -539,9 +545,17 @@ export function Thermometer({ celsius }: { celsius: number | null }) {
   );
 }
 
-export function SleepNightSummary({ night, nights }: { night: SleepNight; nights?: SleepNight[] }) {
-  const quality = scoreSleepNight(night);
-  const debtMinutes = debtForNight(nights ?? [night], night);
+export function SleepNightSummary({
+  night,
+  nights,
+  age = null,
+}: {
+  night: SleepNight;
+  nights?: SleepNight[];
+  age?: number | null;
+}) {
+  const quality = scoreSleepNight(night, age);
+  const debtMinutes = debtForNight(nights ?? [night], night, age);
   const legend: SleepStageName[] = ['deep', 'light', 'rem', 'awake'];
   if (night.minutesUnknown > 0) legend.push('unknown');
 

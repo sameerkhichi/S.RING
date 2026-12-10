@@ -6,10 +6,12 @@ import {
   annotateSleep,
   architectureScore,
   continuityScore,
+  debtForNight,
   durationScore,
   efficiencyScore,
   endedInDeepSleep,
   scoreSleepNight,
+  sleepBands,
   sleepScoreParts,
 } from './sleepScore';
 
@@ -143,6 +145,58 @@ test('extra sleep pays debt down and does not become a credit', () => {
 
   const afterPayoff = annotateSleep([short, long, laterShort]);
   assert.equal(afterPayoff[2]?.sleepDebtMinutes, 80);
+});
+
+test('without an age, and for ages 18 to 39, the adult bands apply', () => {
+  assert.deepEqual(sleepBands(null), sleepBands(undefined));
+  assert.deepEqual(sleepBands(25), sleepBands(null));
+  assert.equal(sleepBands(null).needMinutes, 480);
+  assert.equal(durationScore(7 * 60, 25), durationScore(7 * 60));
+  const night = nightOf();
+  assert.deepEqual(scoreSleepNight(night, 25), scoreSleepNight(night));
+  assert.deepEqual(annotateSleep([night], 25), annotateSleep([night]));
+});
+
+test('teens need more sleep and the plateau moves up an hour', () => {
+  assert.equal(sleepBands(15).needMinutes, 540);
+  assert.equal(durationScore(7 * 60, 15), 79);
+  assert.equal(durationScore(8 * 60, 15), 100);
+  assert.equal(durationScore(10 * 60, 15), 100);
+  assert.equal(durationScore(11 * 60, 15), 79);
+  assert.equal(durationScore(14 * 60, 15), 0);
+  assert.equal(annotateSleep([nightOf({ minutesAsleep: 480 })], 15)[0]?.sleepDebtMinutes, 60);
+});
+
+test('older adults need 7.5 hours and the plateau is 7 to 8 hours', () => {
+  assert.equal(sleepBands(70).needMinutes, 450);
+  assert.equal(durationScore(7 * 60, 70), 100);
+  assert.equal(durationScore(8 * 60, 70), 100);
+  assert.equal(durationScore(9 * 60, 70), 79);
+  assert.equal(durationScore(4 * 60, 70), 19);
+  assert.equal(durationScore(12 * 60, 70), 0);
+  assert.equal(annotateSleep([nightOf({ minutesAsleep: 400 })], 70)[0]?.sleepDebtMinutes, 50);
+  assert.equal(annotateSleep([nightOf({ minutesAsleep: 400 })])[0]?.sleepDebtMinutes, 80);
+});
+
+test('the deep sleep band shifts down with age', () => {
+  assert.deepEqual(
+    [sleepBands(30), sleepBands(50), sleepBands(70)].map((bands) => [bands.deepLow, bands.deepHigh]),
+    [
+      [13, 23],
+      [11, 21],
+      [8, 18],
+    ],
+  );
+  const night = { minutesAsleep: 100, minutesDeep: 9, minutesRem: 22, minutesLight: 69 };
+  assert.ok(Math.abs(architectureScore(night, 70) - 95.5) < 1e-9);
+  assert.ok(Math.abs(architectureScore(night) - 86.5) < 1e-9);
+});
+
+test('debt for a night outside the list uses the age-based need', () => {
+  const night = nightOf({ minutesAsleep: 400 });
+  assert.equal(debtForNight([], night), 80);
+  assert.equal(debtForNight([], night, 15), 140);
+  assert.equal(debtForNight([night], night, 70), 50);
 });
 
 function nightOf(patch: Partial<SleepNight> = {}): SleepNight {

@@ -80,6 +80,43 @@ Sleep on the phone
 
 A wake stores the sleep nights still on the ring, whether or not the ring is being worn. Sleep is part of the same download as heart rate and steps. A refresh reads about 2 days. The overnight processing wake reads about 7 days. The ring can be nearby but off a finger. That read does not turn the lights on, and it does not replace the heart-rate or step samples already saved. The nights are merged into the saved reading by startedAt. A night the ring sends again replaces that start time. A night the ring no longer has stays on the phone. The Sleep screen and the upload queue both keep that merged list. Sync ring does the same thing if the ring is not on a finger. If the ring does not answer, the next wake tries again.
 
+Body profile and calculations
+
+Config has a Body profile card under the Arduino card. Birthday, sex, weight, and height are all optional. They are saved on the phone with the other settings and are never written to the ring. They are never uploaded either. The Arduino only receives the numbers worked out from them. The calorie goal sheet on the Today card shows a prompt to add them when birthday, weight, or height is missing. Sex is optional and does not count toward complete.
+
+Entry. Birthday is typed as YYYY-MM-DD. It has to be a real calendar date, not in the future, and give an age from 13 to 120. Age is never stored. The phone counts completed years from the birthday to its own local date each time it needs one. Weight is typed in kg or lb. Height is typed in cm, or in feet and inches. The unit toggles convert what is on screen. Everything is stored in metric (kg and cm) and the chosen units are remembered only so the form reopens the same way. Weight has to be 20 to 350 kg. Height has to be 90 to 250 cm. Inches have to be under 12. A blank field is stored as empty. An invalid field blocks Save and says why.
+
+Symbols: W is weight in kg, H is height in cm, A is age in completed years, s is the sex constant.
+
+  kg = lb x 0.45359237
+  cm = (feet x 12 + inches) x 2.54
+
+Resting energy uses Mifflin-St Jeor, in kcal per day:
+
+  BMR = 10 x W + 6.25 x H - 5 x A + s
+  s = +5 for male, -161 for female, -78 when sex is skipped (the midpoint of the other two)
+
+BMR needs birthday, weight, and height. Without all three, resting and total calories are empty and shown as unavailable.
+
+Resting so far today is BMR x (minutes since local midnight / 1440). Any earlier local day uses the whole BMR.
+
+Stride, in meters, is (H / 100) x k. k is 0.415 for male, 0.413 for female, and 0.414 when sex is skipped. Without height, stride is empty.
+
+Each 15-minute block from the ring has steps, calories, and distanceMeters. The phone recalculates the block:
+
+  distance = steps x stride (meters), or the ring's distanceMeters when height is empty
+  active kcal = 0.5 x W x (distance / 1000), or the ring's calories when weight is empty
+
+0.5 kcal per kg per km is a net walking cost, the burn above resting. That is why the whole BMR can be added on top without counting the same energy twice.
+
+  total kcal = resting kcal + active kcal
+
+Rounding happens only after the blocks are summed, to whole kcal and whole meters, when a number is shown or uploaded. No block is rounded on its own.
+
+Where it shows. The Today card's Calories circle and goal stay on active calories. Under it, with a full profile, it also says the total. The Steps circle distance uses the stride-based distance when height is set. Activity history uses the corrected distance and active calories, and a day opened from it adds Total cal and Resting cal when the profile is complete. Goal alerts count the same active calories as the circle, so the two agree.
+
+Assumptions. The ring's own calories field is treated as active-only. If it already includes some resting burn, total will read a little high. The formula is a walking estimate from steps, so cycling or other exercise that does not move the step count is not captured. Mifflin-St Jeor is an estimate for healthy adults. None of this is medical advice.
+
 Sleep score
 
 The ring does not report a score. The phone estimates one from the stages already stored and labels it estimated. Latency is left out. startedAt is when the ring opened the session, not when the person got into bed, so the phone does not pretend to know how long it took to fall asleep. The other four weights are divided by 0.95 so they still sum to 1:
@@ -98,7 +135,16 @@ Continuity uses minutesAwake and awakenings. 20 awake minutes or fewer scores 10
 
 If the last stage that is not trailing awake time is deep, the phone subtracts 5 points after the weighted sum and the card says "Ended in deep sleep."
 
-Sleep debt uses 8 hours as the need. Nights are walked from oldest startedAt to newest, including nights the ring has already dropped and the phone kept. Each night adds minutesAsleep minus 480. Extra sleep pays the balance down, and the balance never goes above 0, so a long night does not create a credit. sleepDebtMinutes on a night is the minutes still owed after that night. The home sleep card and the newest history card show that balance. 0 is "No sleep debt."
+Age adjustment. With a birthday set in Body profile, the phone uses the age band below. With no birthday, the 18 to 39 row applies, so scores match what the app gave before the profile existed. These bands are heuristic, based on National Sleep Foundation duration ranges and the usual decline of deep sleep with age. They are not clinical.
+
+  Age 13 to 17: need 9 hours. Duration plateau (score 100) 8 to 10 hours. Deep band 13% to 23%.
+  Age 18 to 39: need 8 hours. Duration plateau 7 to 9 hours. Deep band 13% to 23%.
+  Age 40 to 64: need 8 hours. Duration plateau 7 to 9 hours. Deep band 11% to 21%.
+  Age 65 and up: need 7.5 hours. Duration plateau 7 to 8 hours. Deep band 8% to 18%.
+
+Duration is linear between these knots, written as (hours, score), where L is the bottom of the plateau and H is the top: (0, 0), (L-3, 19), (L-2, 49), (L-1, 79), (L, 100), (H, 100), (H+1, 79), (H+2, 49), (H+3, 19), (H+4, 0). With L = 7 and H = 9 that is the table above. REM stays 20% to 25% and light stays 50% to 60%, with 5 points lost per point outside a band. Efficiency, continuity, the weights, and the 5 point deep-sleep penalty do not change with age.
+
+Sleep debt uses the need from that band, 8 hours with no birthday. Nights are walked from oldest startedAt to newest, including nights the ring has already dropped and the phone kept. Each night adds minutesAsleep minus the need (480 with no birthday). Extra sleep pays the balance down, and the balance never goes above 0, so a long night does not create a credit. sleepDebtMinutes on a night is the minutes still owed after that night. The home sleep card and the newest history card show that balance. 0 is "No sleep debt."
 
 Raw and Both stamp score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes onto each night at send time, including a body that was already waiting in the queue. A live reading that sends "sleep": [] stays an empty list. Solloid can read the newest night's sleepDebtMinutes as the balance on the card. Processed puts those same fields on the nights inside processed.sleep and leaves the sample arrays out. Debt is still walked across every stored night, so a night inside a Today or This week window keeps the balance the card shows.
 
@@ -120,7 +166,7 @@ Stress history opens from the Stress card. It shows one month at a time, Sunday 
 
 Heart rate history, blood oxygen history, and body temperature history each open from their own card. They use that same month grid. A day with samples shows the average, then the peak and the minimum. Heart rate and blood oxygen round the average to a whole number. Temperature rounds it to one decimal. The average is colored red for heart rate, by the blood-oxygen bands for SpO2, and by the temperature stage for body temperature. A day lists every saved reading with its local time. Overnight samples stay in that local day. Empty heart-rate slots stay out. A blood-oxygen day ignores a spot that has only temperature, and a temperature day ignores a spot that has only blood oxygen. Days the phone never stored stay empty. These screens read the saved heartRate array and vitalSpots. They do not download older logs or change the upload. The ring still keeps about a week. The phone keeps the heart-rate samples and vital spots it has already stored.
 
-Activity history opens from the Today card. The month grid shows that day's total steps, with the distance and calories under them. A day with a stored block appears, including a day whose totals are zero. A day with no blocks stays empty. Opening a day lists each 15-minute block with its local time, steps, distance, and calories, and the day's three totals sit above that list. It reads the saved steps array. It does not download older logs or change the upload.
+Activity history opens from the Today card. The month grid shows that day's total steps, with the distance and calories under them. A day with a stored block appears, including a day whose totals are zero. A day with no blocks stays empty. Opening a day lists each 15-minute block with its local time, steps, distance, and calories, and the day's three totals sit above that list. With a Body profile, distance and calories use the phone's recalculation under Body profile and calculations, and a complete profile adds Total cal and Resting cal. Without one, they are the ring's numbers. It reads the saved steps array. It does not download older logs or change the saved samples.
 
 Body temperature
 
@@ -164,9 +210,9 @@ Sending to the Arduino IP
 
 The last reading and the upload queue are different. After a read, the phone compares the new payload with the previous one. If something changed, the whole payload is added to a queue stored on the phone. The queue keeps that full reading. About once an hour, and when Send waiting readings is tapped, the app POSTs each queued body as JSON to the API URL in Settings. Sync ring sends that queue right away. That URL is the Arduino, reached through the home network and port forwarding, for example http://203.0.113.10:8080/ingest. An optional key is sent as the X-Api-Key header. A blank URL is not posted. A URL has to start with http:// or https://. An address with no scheme is rejected, and a response outside 200 through 299 leaves that reading in the queue. If the phone cannot reach that address, the queued readings stay on the phone and are tried again later. Sending or keeping that queue does not change what the ring returns on the next read.
 
-The Arduino card on Config chooses what that POST contains. The default is Raw. Raw is the sample JSON in Sleep upload, with no processed field. Processed sends source, syncedAt, ring, and processed, and leaves the sample arrays out. Both sends the Raw JSON and adds processed. The choice is saved on the phone and applied when the reading is sent, including a reading that was already waiting. Today, This week, and All limit processed only. Today is the phone's local calendar day. This week is the seven local days ending today. All uses every day stored on the phone. Raw sample arrays are not trimmed.
+The Arduino card on Config chooses what that POST contains. The default is Raw. Raw is the sample JSON in Sleep upload, with no processed field. Processed sends source, syncedAt, ring, and processed, and leaves the sample arrays out. Both sends the Raw JSON and adds processed. The choice is saved on the phone and applied when the reading is sent, including a reading that was already waiting. Today, This week, and All limit processed only. Today is the phone's local calendar day. This week is the seven local days ending today. All uses every day stored on the phone. Raw sample arrays are not trimmed. Raw does not carry the recalculated calories or totals. Its steps array stays exactly as the ring reported it. Only the sleep score and debt on each night change with a birthday. Processed and Both carry the activity fields described below.
 
-processed.heartRate, processed.spo2, and processed.temperature are one row per local day in the window, with key, average, peak, and minimum. key is YYYY-MM-DD on the phone, not the UTC date. processed.activity is one row per local day with key, steps, calories, and distanceMeters. Those rows do not repeat the samples. processed.stress carries the card's today fields: current, average, peak, highMinutes, distribution, trend, overnight, week, and month. Its days array is the daytime average, peak, and minimum for each local day in the window. processed.sleep.nights lists nights that overlap the window, each with startedAt, endedAt, score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes. processed.sleep.debtMinutes is the newest of those nights. processed.window is day, week, or all.
+processed.heartRate, processed.spo2, and processed.temperature are one row per local day in the window, with key, average, peak, and minimum. key is YYYY-MM-DD on the phone, not the UTC date. processed.activity is one row per local day with key, steps, calories, and distanceMeters. calories and distanceMeters stay the ring's own numbers, so a sketch that already reads them keeps working. Each row also carries numbers worked out from the Body profile, using the formulas in Body profile and calculations: activeCalories (the recalculated active kcal, or the ring's calories when weight is empty), restingCalories, totalCalories (resting plus active), strideDistanceMeters (steps times stride, empty without height), and personalized (true when a weight or height was used). restingCalories and totalCalories are null until birthday, weight, and height are all set, and strideDistanceMeters is null without a height. All of these are whole numbers. They are worked out when the reading is sent, not when it was queued, so a packet that waited picks up a profile saved in the meantime. Today's row counts only the resting burn so far on the phone's clock, so it grows between posts. An earlier day gets the whole BMR and does not change. The Today, This week, and All window filters these rows like the others. Birthday, weight, height, and sex are never in the body. Those rows do not repeat the samples. processed.stress carries the card's today fields: current, average, peak, highMinutes, distribution, trend, overnight, week, and month. Its days array is the daytime average, peak, and minimum for each local day in the window. processed.sleep.nights lists nights that overlap the window, each with startedAt, endedAt, score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes. processed.sleep.debtMinutes is the newest of those nights. processed.window is day, week, or all.
 
 Config, at the bottom of the screen, can delete history records already saved on the phone. The user picks a start and an end in local time. Heart rate, steps, stress, HRV, blood oxygen, temperature, and sleep inside that range are removed from the saved reading. A sleep night is one record, so a range that covers any part of the night removes that night. Packets waiting to send stay in the queue and can still be uploaded. Nothing on the ring is erased, and a live read still pulls whatever the ring has. The ring keeps its own logs, so a later sync that reads those days can save them on the phone again.
 
@@ -176,7 +222,7 @@ Sync posts one JSON body to the API URL (HTTP or the port-forwarded Arduino IP).
 
 Timestamps are UTC ISO-8601. The app sets the ring clock to UTC, and sleep start/end are minutes after that midnight. If start is later than end, sleep began the evening before the wake-up day.
 
-The ring sends stages, not a score and not cycle numbers. Raw and Both add the estimate from Sleep score when they post. Stage names are light, deep, rem, awake, and unknown (any code other than 2, 3, 4, or 5). minutesAsleep is light + deep + rem. minutesInBed is the start-to-end window. awakenings is how many awake stages were stored. A cycle is the phone grouping stages through the next REM block. complete is false when that stretch ended without REM. The JSON below is a Raw body.
+The ring sends stages, not a score and not cycle numbers. Raw and Both add the estimate from Sleep score when they post. It uses the age band from the birthday in Body profile when one is saved. Stage names are light, deep, rem, awake, and unknown (any code other than 2, 3, 4, or 5). minutesAsleep is light + deep + rem. minutesInBed is the start-to-end window. awakenings is how many awake stages were stored. A cycle is the phone grouping stages through the next REM block. complete is false when that stretch ended without REM. The JSON below is a Raw body.
 
 {
   "source": "colmi-r09",
@@ -238,7 +284,7 @@ The ring sends stages, not a score and not cycle numbers. Raw and Both add the e
   ]
 }
 
-Processed for Today uses the same reading and adds the card math. Both is the Raw body above with this processed field added. The day key is the phone's local date.
+Processed for Today uses the same reading and adds the card math. Both is the Raw body above with this processed field added. The day key is the phone's local date. This example has no Body profile, so the resting and total calories are null. With a full profile those, and strideDistanceMeters, are whole numbers and personalized is true.
 
 {
   "source": "colmi-r09",
@@ -249,7 +295,19 @@ Processed for Today uses the same reading and adds the card math. Both is the Ra
     "heartRate": [{ "key": "2026-11-06", "average": 54, "peak": 54, "minimum": 54 }],
     "spo2": [{ "key": "2026-11-06", "average": 98, "peak": 98, "minimum": 98 }],
     "temperature": [{ "key": "2026-11-06", "average": 36.6, "peak": 36.6, "minimum": 36.6 }],
-    "activity": [{ "key": "2026-11-06", "steps": 0, "calories": 0, "distanceMeters": 0 }],
+    "activity": [
+      {
+        "key": "2026-11-06",
+        "steps": 0,
+        "calories": 0,
+        "distanceMeters": 0,
+        "activeCalories": 0,
+        "restingCalories": null,
+        "totalCalories": null,
+        "strideDistanceMeters": null,
+        "personalized": false
+      }
+    ],
     "stress": {
       "current": { "value": 22, "band": "Relaxed", "timestamp": "2026-11-06T04:00:00.000Z" },
       "average": 22,

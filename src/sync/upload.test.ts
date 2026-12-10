@@ -11,6 +11,7 @@ import {
   type SleepStage,
   type UploadPayload,
 } from '../model';
+import { emptyProfile, type BodyProfile } from '../profile';
 import { annotateSleep } from '../sleepScore';
 import { enqueue, flushQueue } from './queue';
 import { postPayload, shapeUpload, type ProcessedSummary } from './upload';
@@ -125,7 +126,19 @@ test('processed sends the summary for today and leaves the sample arrays out', (
   assert.deepEqual(processed.heartRate, [{ key: key(0), average: 70, peak: 80, minimum: 60 }]);
   assert.deepEqual(processed.spo2, [{ key: key(0), average: 98, peak: 98, minimum: 98 }]);
   assert.deepEqual(processed.temperature, [{ key: key(0), average: 36.6, peak: 36.6, minimum: 36.6 }]);
-  assert.deepEqual(processed.activity, [{ key: key(0), steps: 10, calories: 1, distanceMeters: 8 }]);
+  assert.deepEqual(processed.activity, [
+    {
+      key: key(0),
+      steps: 10,
+      calories: 1,
+      distanceMeters: 8,
+      activeCalories: 1,
+      restingCalories: null,
+      totalCalories: null,
+      strideDistanceMeters: null,
+      personalized: false,
+    },
+  ]);
   assert.equal(processed.stress.average, 30);
   assert.equal(processed.stress.peak, 40);
   assert.deepEqual(processed.stress.distribution, { Relaxed: 50, Low: 50, Moderate: 0, High: 0 });
@@ -137,6 +150,89 @@ test('processed sends the summary for today and leaves the sample arrays out', (
   assert.equal(typeof processed.sleep.nights[0].score, 'number');
   assert.equal(processed.sleep.debtMinutes, processed.sleep.nights[0].sleepDebtMinutes);
   assert.equal(processed.sleep.debtMinutes, 560);
+});
+
+const profile: BodyProfile = {
+  ...emptyProfile,
+  birthday: '1996-11-10',
+  sex: 'male',
+  weightKg: 70,
+  heightCm: 180,
+  weightUnit: 'lb',
+  heightUnit: 'ftin',
+};
+
+test('processed sends corrected and total calories and leaves the ring numbers alone', () => {
+  const body = shapeUpload(settings({ uploadMode: 'processed', processedWindow: 'week', profile }), reading(), now);
+  const [past, today] = summary(body).activity;
+
+  // Today is 15:00, so 15/24 of 1680 kcal of resting burn. 10 steps at 0.747 m is 7.47 m, or 0.26 kcal.
+  assert.deepEqual(today, {
+    key: key(0),
+    steps: 10,
+    calories: 1,
+    distanceMeters: 8,
+    activeCalories: 0,
+    restingCalories: 1050,
+    totalCalories: 1050,
+    strideDistanceMeters: 7,
+    personalized: true,
+  });
+  // An earlier day gets the whole 1680 kcal.
+  assert.deepEqual(past, {
+    key: key(-6),
+    steps: 5,
+    calories: 1,
+    distanceMeters: 4,
+    activeCalories: 0,
+    restingCalories: 1680,
+    totalCalories: 1680,
+    strideDistanceMeters: 4,
+    personalized: true,
+  });
+});
+
+test('a profile without a birthday corrects active calories but leaves the totals empty', () => {
+  const body = shapeUpload(
+    settings({ uploadMode: 'processed', processedWindow: 'day', profile: { ...profile, birthday: null } }),
+    reading(),
+    now,
+  );
+  const [today] = summary(body).activity;
+  assert.equal(today.activeCalories, 0);
+  assert.equal(today.restingCalories, null);
+  assert.equal(today.totalCalories, null);
+  assert.equal(today.personalized, true);
+});
+
+test('raw leaves the ring samples alone and never carries the body profile', () => {
+  const payload = reading();
+  const raw = shapeUpload(settings({ uploadMode: 'raw', profile }), payload, now);
+  const both = shapeUpload(settings({ uploadMode: 'both', processedWindow: 'all', profile }), payload, now);
+
+  assert.deepEqual(raw.steps, payload.steps);
+  assert.deepEqual(both.steps, payload.steps);
+  for (const body of [raw, both]) {
+    const text = JSON.stringify(body);
+    assert.equal(text.includes('1996-11-10'), false);
+    assert.equal(text.includes('birthday'), false);
+    assert.equal(text.includes('weightKg'), false);
+    assert.equal(text.includes('heightCm'), false);
+  }
+});
+
+test('the birthday changes the sleep score and debt that are sent', () => {
+  const payload = reading();
+  const teen = { ...profile, birthday: '2011-01-01' };
+  const raw = shapeUpload(settings({ uploadMode: 'raw', profile: teen }), payload, now);
+  const processed = summary(shapeUpload(settings({ uploadMode: 'processed', processedWindow: 'all', profile: teen }), payload, now));
+
+  assert.deepEqual(raw.sleep, annotateSleep(payload.sleep, 15));
+  assert.notDeepEqual(raw.sleep, annotateSleep(payload.sleep));
+  assert.deepEqual(
+    processed.sleep.nights.map((item) => item.sleepDebtMinutes),
+    annotateSleep(payload.sleep, 15).map((item) => item.sleepDebtMinutes),
+  );
 });
 
 test('this week keeps six days back and drops the day before that', () => {

@@ -5,13 +5,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatClock, formatDuration, stageLabel } from '../components/readings';
 import { Button, Card, colors } from '../components/ui';
 import type { SleepCycle, SleepNight, SleepStage } from '../model';
+import { ageOn } from '../profile';
 import { annotateSleep, sleepDebtLabel, type ScoredSleepNight } from '../sleepScore';
 import { useAppState } from '../state/AppProvider';
 
 export default function SleepScreen() {
   const { busy, settings, lastPayload, sync } = useAppState();
   const nights = lastPayload?.sleep ?? [];
-  const scored = annotateSleep(nights);
+  const scored = annotateSleep(nights, ageOn(settings.profile.birthday));
   const newestStart = scored.reduce((latest, night) => (night.startedAt > latest ? night.startedAt : latest), '');
 
   return (
