@@ -42,14 +42,14 @@ export default function QueueScreen() {
   const destination = settings.apiUrl.trim();
 
   const confirmRemove = (item: PendingUpload) => {
-    Alert.alert('Remove this reading?', 'It will not be sent to the API.', [
+    Alert.alert('Remove this reading?', 'It will not be sent to the endpoint.', [
       { text: 'Keep', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => void removePending(item.id) },
     ]);
   };
 
   const confirmClear = () => {
-    Alert.alert('Remove every waiting reading?', 'None of them will be sent to the API.', [
+    Alert.alert('Remove every waiting reading?', 'None of them will be sent to the endpoint.', [
       { text: 'Keep', style: 'cancel' },
       { text: 'Remove all', style: 'destructive', onPress: () => void clearPending() },
     ]);
@@ -58,7 +58,7 @@ export default function QueueScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
       <Text selectable style={styles.body}>
-        {destination || 'No API URL yet. Readings stay on the phone until you add one in Settings.'}
+        {destination || 'No endpoint yet'}
       </Text>
       <Text style={styles.meta}>
         {queue.length === 0

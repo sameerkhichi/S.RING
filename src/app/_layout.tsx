@@ -69,7 +69,7 @@ export default function RootLayout() {
         <Stack.Screen name="config" options={{ title: 'Config' }} />
         <Stack.Screen name="debug" options={{ title: 'Debug' }} />
         <Stack.Screen name="controls" options={{ title: 'Settings' }} />
-        <Stack.Screen name="settings" options={{ title: 'API settings' }} />
+        <Stack.Screen name="settings" options={{ title: 'Endpoint Settings' }} />
         <Stack.Screen name="queue" options={{ title: 'Waiting to send' }} />
       </Stack>
     </AppProvider>

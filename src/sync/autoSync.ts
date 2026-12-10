@@ -156,7 +156,7 @@ async function downloadCatchUp(
       if (flushed) return reported(flushed, true, sent);
       if (!current.apiUrl.trim()) {
         return reported(
-          { outcome: 'saved' as const, waitMs: DOWNLOAD_INTERVAL_MS, message: 'Saved on the phone. Add an API URL in Settings to send it.' },
+          { outcome: 'saved' as const, waitMs: DOWNLOAD_INTERVAL_MS, message: 'Saved on the phone. Add an endpoint URL in Settings to send it.' },
           true,
           sent,
         );
@@ -299,7 +299,7 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
           return {
             outcome: 'saved' as const,
             waitMs,
-            message: changed ? 'Saved on the phone. Add an API URL in Settings to send it.' : 'Ring checked. Nothing new to send.',
+            message: changed ? 'Saved on the phone. Add an endpoint URL in Settings to send it.' : 'Ring checked. Nothing new to send.',
           };
         }
         if (nextQueue.length === 0) {

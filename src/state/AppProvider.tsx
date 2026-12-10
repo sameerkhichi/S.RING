@@ -96,7 +96,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const sendQueue = useCallback(
     async (nextQueue: PendingUpload[], currentSettings: AppSettings) => {
       if (!currentSettings.apiUrl.trim()) {
-        setStatus('Saved on the phone. Add an API URL in Settings to send it.');
+        setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
         return;
       }
       if (nextQueue.length === 0) {

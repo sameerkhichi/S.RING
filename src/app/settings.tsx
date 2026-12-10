@@ -27,10 +27,8 @@ export default function SettingsScreen() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.body}>
-          The phone POSTs one JSON reading to this URL. Use the public address of the Arduino if it is behind port forwarding.
-        </Text>
-        <Text style={styles.label}>API URL</Text>
+        <Text style={styles.body}>Add an Endpoint</Text>
+        <Text style={styles.label}>Endpoint URL</Text>
         <TextInput
           autoCapitalize="none"
           autoCorrect={false}

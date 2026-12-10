@@ -60,7 +60,7 @@ export default function ConfigScreen() {
   const insets = useSafeAreaInsets();
   const waiting = queue.length > 0;
   const ringLabel = settings.ringName || settings.ringId || 'No ring selected';
-  const apiLabel = settings.apiUrl.trim() || 'No API URL yet';
+  const apiLabel = settings.apiUrl.trim() || 'No Endpoint yet';
 
   const syncRing = () => {
     if (!settings.ringId) {
@@ -142,7 +142,7 @@ export default function ConfigScreen() {
         </Card>
 
         <Card>
-          <Text style={styles.label}>Arduino</Text>
+          <Text style={styles.label}>Export</Text>
           <Text selectable style={styles.body}>
             {apiLabel}
           </Text>
@@ -181,14 +181,14 @@ export default function ConfigScreen() {
             </>
           )}
           <Button label="View waiting readings" onPress={() => router.push('/queue')} tone="secondary" />
-          <Button label="API settings" onPress={() => router.push('/settings')} tone="secondary" />
+          <Button label="Endpoint Settings" onPress={() => router.push('/settings')} tone="secondary" />
         </Card>
 
         <Card>
           <Text style={styles.label}>Body profile</Text>
           <Text style={styles.meta}>
             Optional. Used on this phone for total calories, a personalized active estimate, distance, and sleep need.
-            It is not sent to the ring. The Arduino only receives the calculated numbers.
+            It is not sent to the ring. The endpoint only receives the calculated numbers.
           </Text>
           <BodyProfileForm
             disabled={busy}
