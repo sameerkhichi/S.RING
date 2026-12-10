@@ -34,6 +34,10 @@ export default function DebugScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
+      <View style={styles.banner}>
+        <Text style={styles.bannerText}>Debug information was left available for advanced users</Text>
+      </View>
+
       <Card>
         <Text style={styles.label}>Last reading</Text>
         <View style={styles.metrics}>
@@ -132,6 +136,19 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 20,
     paddingBottom: 40,
+  },
+  banner: {
+    backgroundColor: colors.raised,
+    borderColor: colors.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  bannerText: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
   },
   label: {
     color: colors.muted,
