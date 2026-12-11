@@ -12,17 +12,16 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { BoltIcon, ChevronIcon, MenuIcon, SlidersIcon } from '../components/icons';
 import { SideMenu } from '../components/sideMenu';
-import { colors, FadeIn } from '../components/ui';
+import { colors, FadeIn, hexAlpha } from '../components/ui';
 import { success, tap } from '../haptics';
 import { formatAgo } from '../relativeTime';
 import { useAppState } from '../state/AppProvider';
 
 const LOGO = require('../../assets/logo-mark.png') as number;
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const ARC_STROKE = 6;
 
@@ -33,13 +32,15 @@ function batteryTone(level: number, charging: boolean, lowPercent: number): stri
   return colors.ok;
 }
 
-// Re-renders now and then so "5 min ago" keeps counting.
-function useNow(everyMs: number): number {
+// Re-renders now and then so "5 min ago" keeps counting, only while visible.
+function useNow(everyMs: number, enabled: boolean): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
+    if (!enabled) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), everyMs);
     return () => clearInterval(timer);
-  }, [everyMs]);
+  }, [everyMs, enabled]);
   return now;
 }
 
@@ -48,7 +49,7 @@ function useNow(everyMs: number): number {
 // competing with them while the app is still coming back.
 const RESUME_DELAY_MS = 400;
 
-function useAnimationsLive(): boolean {
+function useHomePresence(): { visible: boolean; live: boolean } {
   const focused = useIsFocused();
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [settled, setSettled] = useState(false);
@@ -56,16 +57,16 @@ function useAnimationsLive(): boolean {
     const subscription = AppState.addEventListener('change', (next) => setActive(next === 'active'));
     return () => subscription.remove();
   }, []);
-  const wanted = focused && active;
+  const visible = focused && active;
   useEffect(() => {
-    if (!wanted) {
+    if (!visible) {
       setSettled(false);
       return;
     }
     const timer = setTimeout(() => setSettled(true), RESUME_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [wanted]);
-  return wanted && settled;
+  }, [visible]);
+  return { visible, live: visible && settled };
 }
 
 export default function HomeScreen() {
@@ -73,7 +74,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [menuOpen, setMenuOpen] = useState(false);
-  const now = useNow(30000);
+  const { visible, live } = useHomePresence();
+  const now = useNow(30000, visible);
 
   const stage = Math.min(width * 0.84, 340);
   const logoSize = Math.round(stage * 0.8);
@@ -90,8 +92,6 @@ export default function HomeScreen() {
   const breathe = useRef(new Animated.Value(0)).current;
   const press = useRef(new Animated.Value(1)).current;
   const spin = useRef(new Animated.Value(0)).current;
-  const arc = useRef(new Animated.Value(0)).current;
-  const live = useAnimationsLive();
 
   useEffect(() => {
     Animated.spring(enter, { toValue: 1, friction: 7, tension: 40, useNativeDriver: true }).start();
@@ -118,15 +118,6 @@ export default function HomeScreen() {
     loop.start();
     return () => loop.stop();
   }, [breathe, live]);
-
-  useEffect(() => {
-    Animated.timing(arc, {
-      toValue: (level ?? 0) / 100,
-      duration: 1000,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [arc, level]);
 
   useEffect(() => {
     if (!busy || !live) {
@@ -159,10 +150,7 @@ export default function HomeScreen() {
     void sync();
   };
 
-  const dashOffset = useMemo(
-    () => arc.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] }),
-    [arc, circumference],
-  );
+  const dashOffset = circumference * (1 - (level ?? 0) / 100);
   const logoScale = useMemo(
     () => Animated.multiply(enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }), press),
     [enter, press],
@@ -180,6 +168,7 @@ export default function HomeScreen() {
     [spin],
   );
   const glowSize = stage * 1.7;
+  const glowGradient = `radial-gradient(circle closest-side at 50% 50%, ${hexAlpha(tone, 0.26)} 30%, ${hexAlpha(tone, 0.07)} 60%, ${hexAlpha(tone, 0)} 100%)`;
 
   const statusLine = busy
     ? status.length > 42
@@ -227,6 +216,7 @@ export default function HomeScreen() {
             style={[
               styles.glow,
               {
+                backgroundImage: glowGradient,
                 height: glowSize,
                 left: (stage - glowSize) / 2,
                 opacity: glowOpacity,
@@ -235,18 +225,7 @@ export default function HomeScreen() {
                 width: glowSize,
               },
             ]}
-          >
-            <Svg height={glowSize} width={glowSize}>
-              <Defs>
-                <RadialGradient cx="50%" cy="50%" id="hero-glow" r="50%">
-                  <Stop offset="0.3" stopColor={tone} stopOpacity={0.26} />
-                  <Stop offset="0.6" stopColor={tone} stopOpacity={0.07} />
-                  <Stop offset="1" stopColor={tone} stopOpacity={0} />
-                </RadialGradient>
-              </Defs>
-              <Rect fill="url(#hero-glow)" height={glowSize} width={glowSize} x={0} y={0} />
-            </Svg>
-          </Animated.View>
+          />
 
           <Svg height={stage} pointerEvents="none" style={styles.arc} width={stage}>
             <Circle
@@ -257,14 +236,14 @@ export default function HomeScreen() {
               stroke="rgba(255,255,255,0.08)"
               strokeWidth={ARC_STROKE}
             />
-            <AnimatedCircle
+            <Circle
               cx={stage / 2}
               cy={stage / 2}
               fill="none"
               r={radius}
               stroke={tone}
               strokeDasharray={`${circumference} ${circumference}`}
-              strokeDashoffset={dashOffset as unknown as number}
+              strokeDashoffset={dashOffset}
               strokeLinecap="round"
               strokeWidth={ARC_STROKE}
             />
@@ -412,11 +391,6 @@ const styles = StyleSheet.create({
   },
   logoShadow: {
     borderRadius: 999,
-    elevation: 14,
-    shadowColor: '#000',
-    shadowOffset: { height: 14, width: 0 },
-    shadowOpacity: 0.7,
-    shadowRadius: 22,
   },
   readout: {
     alignItems: 'center',

@@ -54,23 +54,90 @@ const METHOD = `
   }
 `;
 
-function iosTerminateMethod(isPublic) {
+function iosLifecycleMethods(isPublic) {
   const prefix = isPublic ? 'public override func' : 'override func';
   return `
   ${MARKER}
-  ${prefix} applicationWillTerminate(_ application: UIApplication) {
-    if UserDefaults.standard.bool(forKey: "blescraper.backgroundTaskRegistered") {
-      let content = UNMutableNotificationContent()
-      content.title = "Leave S.RING open"
-      content.body = "Leaving S.RING open will auto sync your ring with the app to keep all your data up to date."
-      content.sound = .default
-      if #available(iOS 15.0, *) {
-        content.interruptionLevel = .active
+  private var leaveOpenCancelWork: DispatchWorkItem?
+  private var leaveOpenBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+  private func endLeaveOpenBackgroundTask(_ application: UIApplication) {
+    if leaveOpenBackgroundTask != .invalid {
+      let task = leaveOpenBackgroundTask
+      leaveOpenBackgroundTask = .invalid
+      application.endBackgroundTask(task)
+    }
+  }
+
+  private func makeLeaveOpenContent() -> UNMutableNotificationContent {
+    let content = UNMutableNotificationContent()
+    content.title = "Leave S.RING open"
+    content.body = "Leaving S.RING open will auto sync your ring with the app to keep all your data up to date."
+    content.sound = .default
+    if #available(iOS 15.0, *) {
+      content.interruptionLevel = .active
+    }
+    content.userInfo = ["kind": "leave-open"]
+    return content
+  }
+
+  ${prefix} applicationDidBecomeActive(_ application: UIApplication) {
+    leaveOpenCancelWork?.cancel()
+    leaveOpenCancelWork = nil
+    endLeaveOpenBackgroundTask(application)
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: ["ring-leave-open"])
+    center.removeDeliveredNotifications(withIdentifiers: ["ring-leave-open"])
+    super.applicationDidBecomeActive(application)
+  }
+
+  ${prefix} applicationDidEnterBackground(_ application: UIApplication) {
+    super.applicationDidEnterBackground(application)
+    leaveOpenCancelWork?.cancel()
+    leaveOpenCancelWork = nil
+    endLeaveOpenBackgroundTask(application)
+    guard UserDefaults.standard.bool(forKey: "blescraper.backgroundTaskRegistered") else {
+      return
+    }
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: ["ring-leave-open"])
+    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2.0, repeats: false)
+    let request = UNNotificationRequest(
+      identifier: "ring-leave-open",
+      content: makeLeaveOpenContent(),
+      trigger: trigger
+    )
+    center.add(request, withCompletionHandler: nil)
+
+    // Keep the process awake briefly so the 1.2s cancel wins when the user presses Home or
+    // switches apps. If they swipe the app away first, the process dies and the 2s notice fires.
+    leaveOpenBackgroundTask = application.beginBackgroundTask(withName: "blescraper-leave-open") { [weak self] in
+      DispatchQueue.main.async {
+        guard let self = self else { return }
+        self.leaveOpenCancelWork?.cancel()
+        self.leaveOpenCancelWork = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["ring-leave-open"])
+        self.endLeaveOpenBackgroundTask(UIApplication.shared)
       }
-      content.userInfo = ["kind": "leave-open"]
+    }
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self else { return }
+      self.leaveOpenCancelWork = nil
+      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["ring-leave-open"])
+      self.endLeaveOpenBackgroundTask(UIApplication.shared)
+    }
+    leaveOpenCancelWork = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+  }
+
+  ${prefix} applicationWillTerminate(_ application: UIApplication) {
+    leaveOpenCancelWork?.cancel()
+    leaveOpenCancelWork = nil
+    endLeaveOpenBackgroundTask(application)
+    if UserDefaults.standard.bool(forKey: "blescraper.backgroundTaskRegistered") {
       let request = UNNotificationRequest(
         identifier: "ring-leave-open",
-        content: content,
+        content: makeLeaveOpenContent(),
         trigger: nil
       )
       let semaphore = DispatchSemaphore(value: 0)
@@ -134,7 +201,8 @@ function findClassClosingBrace(source, openBraceIndex) {
 function patchAppDelegate(source) {
   if (source.includes(MARKER)) return source;
   if (source.includes('func applicationWillTerminate')) return source;
-  let next = ensureSwiftImport(source, 'UserNotifications');
+  let next = ensureSwiftImport(source, 'UIKit');
+  next = ensureSwiftImport(next, 'UserNotifications');
   const classMatch = next.match(/(public\s+|open\s+)?class\s+AppDelegate\b[^{]*\{/);
   if (!classMatch || classMatch.index == null) {
     throw new Error('Leave-open notice could not find class AppDelegate.');
@@ -145,7 +213,7 @@ function patchAppDelegate(source) {
     throw new Error('Leave-open notice could not find the end of AppDelegate.');
   }
   const isPublic = Boolean(classMatch[1] && /public|open/.test(classMatch[1]));
-  return `${next.slice(0, closeBrace)}${iosTerminateMethod(isPublic)}${next.slice(closeBrace)}`;
+  return `${next.slice(0, closeBrace)}${iosLifecycleMethods(isPublic)}${next.slice(closeBrace)}`;
 }
 
 function withLeaveOpenNotice(config) {

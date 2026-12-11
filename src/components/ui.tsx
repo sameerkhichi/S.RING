@@ -10,8 +10,6 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-
 import { tap } from '../haptics';
 import { ChevronIcon, type IconProps } from './icons';
 
@@ -43,15 +41,17 @@ export const colors = {
 
 const TINT_HEIGHT = 150;
 
-let gradientCount = 0;
-
-function useGradientId(): string {
-  const id = useRef<string | null>(null);
-  if (id.current === null) {
-    gradientCount += 1;
-    id.current = `card-tint-${gradientCount}`;
+export function hexAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length === 6) {
+    const r = Number.parseInt(clean.slice(0, 2), 16);
+    const g = Number.parseInt(clean.slice(2, 4), 16);
+    const b = Number.parseInt(clean.slice(4, 6), 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
   }
-  return id.current;
+  return hex;
 }
 
 export function Card({
@@ -63,21 +63,20 @@ export function Card({
   style?: StyleProp<ViewStyle>;
   tint?: string;
 }) {
-  const gradientId = useGradientId();
   return (
     <View style={[styles.card, style]}>
       {tint ? (
-        // A fixed-height wash from the top edge, so tall and short cards are shaded alike.
-        <Svg height={TINT_HEIGHT} pointerEvents="none" style={styles.tint} width="100%">
-          <Defs>
-            <LinearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-              <Stop offset="0" stopColor={tint} stopOpacity={0.08} />
-              <Stop offset="0.5" stopColor={tint} stopOpacity={0.025} />
-              <Stop offset="1" stopColor={tint} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect fill={`url(#${gradientId})`} height={TINT_HEIGHT} width="100%" x="0" y="0" />
-        </Svg>
+        // Native GPU gradient layer instead of an SVG bitmap backing store on every card.
+        <View
+          pointerEvents="none"
+          style={[
+            styles.tint,
+            {
+              height: TINT_HEIGHT,
+              backgroundImage: `linear-gradient(180deg, ${hexAlpha(tint, 0.08)} 0%, ${hexAlpha(tint, 0.025)} 50%, ${hexAlpha(tint, 0)} 100%)`,
+            },
+          ]}
+        />
       ) : null}
       <View pointerEvents="none" style={styles.sheen} />
       {children}

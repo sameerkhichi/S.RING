@@ -1,11 +1,23 @@
 import '../sync/backgroundSync';
-import { router, Stack } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
+import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet } from 'react-native';
 
 import { SlidersIcon } from '../components/icons';
+import { installTestFlightErrorHandler, recordDiagnosticScreen } from '../diagnostics/testFlightDiagnostics';
 import { AppProvider } from '../state/AppProvider';
 import { colors } from '../components/ui';
 import { tap } from '../haptics';
+
+installTestFlightErrorHandler();
+
+function TestFlightRouteObserver() {
+  const pathname = usePathname();
+  useEffect(() => {
+    recordDiagnosticScreen(pathname || '/');
+  }, [pathname]);
+  return null;
+}
 
 function SettingsButton() {
   return (
@@ -24,15 +36,16 @@ function SettingsButton() {
   );
 }
 
-// iOS draws the vitals header as frosted glass over the scrolling cards.
+// Dark translucent header on iOS without legacy UIBlurEffect / custom transition animation.
 const glassHeader =
   Platform.OS === 'ios'
-    ? ({ headerTransparent: true, headerBlurEffect: 'systemChromeMaterialDark' } as const)
+    ? ({ headerTransparent: true, headerStyle: { backgroundColor: 'rgba(5, 5, 6, 0.84)' } } as const)
     : {};
 
 export default function RootLayout() {
   return (
     <AppProvider>
+      <TestFlightRouteObserver />
       <Stack
         screenOptions={{
           contentStyle: { backgroundColor: colors.bg },
@@ -48,7 +61,6 @@ export default function RootLayout() {
           options={{
             title: 'Vitals',
             headerBackTitle: 'Home',
-            animation: 'fade_from_bottom',
             headerRight: () => <SettingsButton />,
             ...glassHeader,
           }}

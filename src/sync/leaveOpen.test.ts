@@ -52,7 +52,7 @@ class MainActivity : ReactActivity() {
   assert.equal(patchMainActivity(patched), patched);
 });
 
-test('the iOS leave-open patch posts immediately from applicationWillTerminate', () => {
+test('the iOS leave-open patch arms in background, cancels after 1.2s, clears on active, and posts on terminate', () => {
   const source = `import Expo
 import React
 
@@ -75,7 +75,12 @@ class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
   const patched = patchAppDelegate(source);
   assert.equal(patched.includes('import UserNotifications'), true);
   assert.equal(patched.includes('BLESCRAPER_LEAVE_OPEN_NOTICE'), true);
+  assert.equal(patched.includes('public override func applicationDidBecomeActive'), true);
+  assert.equal(patched.includes('public override func applicationDidEnterBackground'), true);
   assert.equal(patched.includes('public override func applicationWillTerminate'), true);
+  assert.equal(patched.includes('beginBackgroundTask'), true);
+  assert.equal(patched.includes('timeInterval: 2.0, repeats: false'), true);
+  assert.equal(patched.includes('.now() + 1.2'), true);
   assert.equal(patched.includes('identifier: "ring-leave-open"'), true);
   assert.equal(patched.includes('trigger: nil'), true);
   assert.equal(patched.includes('Leave S.RING open'), true);
