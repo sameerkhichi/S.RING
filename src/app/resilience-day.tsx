@@ -8,18 +8,21 @@ import { colors } from '../components/ui';
 import {
   addDays,
   levelRank,
+  recoveryLevel,
+  resilienceLevel,
   resilienceStatus,
-  type ResilienceRecord,
+  type RecoveryLevel,
   type ResilienceStatus,
 } from '../resilience';
 import { useAppState } from '../state/AppProvider';
+
+const RECOVERY_LEVELS: RecoveryLevel[] = ['Pay attention', 'Fair', 'Good', 'Optimal'];
 
 export default function ResilienceDayScreen() {
   const { day } = useLocalSearchParams<{ day?: string | string[] }>();
   const key = firstHistoryParam(day);
   const navigation = useNavigation();
   const { resilience } = useAppState();
-  const record = useMemo(() => resilience.find((item) => item.key === key) ?? null, [key, resilience]);
   const status = useMemo(() => (key ? resilienceStatus(resilience, key) : null), [key, resilience]);
   const previous = useMemo(() => {
     const before = addDays(key, -1);
@@ -34,7 +37,7 @@ export default function ResilienceDayScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
       <Text style={styles.date}>{title}</Text>
-      {status ? <DayDetail previous={previous} record={record} status={status} /> : <Text style={styles.meta}>No day selected.</Text>}
+      {status ? <DayDetail previous={previous} status={status} /> : <Text style={styles.meta}>No day selected.</Text>}
     </ScrollView>
   );
 }
@@ -42,11 +45,9 @@ export default function ResilienceDayScreen() {
 function DayDetail({
   status,
   previous,
-  record,
 }: {
   status: ResilienceStatus;
   previous: ResilienceStatus | null;
-  record: ResilienceRecord | null;
 }) {
   const reading = status.reading;
   if (!reading) {
@@ -56,132 +57,71 @@ function DayDetail({
         <Text style={styles.meta}>
           {`${status.completeDays} of 5 complete days · ${status.wearDays} of 10 days of wear`}
         </Text>
-        {record ? <ContributorBlock record={record} /> : null}
+        <MeaningBox />
       </>
     );
   }
 
   const was = previous?.reading;
-  let wasLine = 'No reading the day before';
-  if (was) {
-    const rank = levelRank(reading.level);
-    const before = levelRank(was.level);
-    const arrow = rank > before ? ' ↑' : rank < before ? ' ↓' : '';
-    wasLine = `Was ${was.level}${arrow}`;
-  }
+  const changeLine = was
+    ? levelRank(reading.level) > levelRank(was.level)
+      ? `up from yesterday: ${was.level}`
+      : levelRank(reading.level) < levelRank(was.level)
+        ? `down from yesterday: ${was.level}`
+        : `same as yesterday: ${was.level}`
+    : 'No reading yesterday';
+
+  const recoveryChange = was
+    ? recoveryRank(reading.recovery.level) > recoveryRank(was.recovery.level)
+      ? 'up'
+      : recoveryRank(reading.recovery.level) < recoveryRank(was.recovery.level)
+        ? 'down'
+        : 'same'
+    : null;
+  const recoveryLine =
+    was && recoveryChange
+      ? recoveryChange === 'same'
+        ? `Recovery is ${reading.recovery.level} · same as yesterday: ${was.recovery.level}`
+        : `Recovery is ${reading.recovery.level} · ${recoveryChange} from yesterday: ${was.recovery.level}`
+      : `Recovery is ${reading.recovery.level}`;
 
   return (
     <>
       <Text style={[styles.vital, { color: resilienceColor(reading.level) }]}>{reading.level}</Text>
-      <Text style={styles.meta}>{`${reading.score} · ${wasLine}`}</Text>
-      <Text style={[styles.meta, { color: colors.resilience }]}>
-        {`Recovery ${reading.recovery.level} · ${reading.recovery.score}`}
-      </Text>
-      <View style={styles.summaryRow}>
-        <Stat label="Stress" value={`${reading.components.stress}`} />
-        <Stat label="Daytime" value={`${reading.components.daytimeRecovery}`} />
-        <Stat label="Night" value={`${reading.components.nightRecovery}`} />
+      <Text style={styles.change}>{changeLine}</Text>
+      <View style={styles.metrics}>
+        <Text style={[styles.metric, { color: colors.resilience }]}>{recoveryLine}</Text>
+        <Text style={styles.metric}>
+          {`Stress management: ${resilienceLevel(reading.components.stress)}`}
+        </Text>
+        <Text style={styles.metric}>
+          {`Sleep recovery: ${recoveryLevel(reading.components.nightRecovery)}`}
+        </Text>
       </View>
-      {record ? <ContributorBlock record={record} /> : null}
+      <MeaningBox />
     </>
   );
 }
 
-function ContributorBlock({ record }: { record: ResilienceRecord }) {
-  const night = record.night;
+function MeaningBox() {
   return (
-    <View style={styles.block}>
-      <Text style={styles.section}>This day</Text>
-      <Row
-        label="Stress load"
-        note={
-          record.stressScore === null
-            ? 'Needs at least six daytime stress samples.'
-            : `Average ${formatMaybe(record.stressAverage)} · load ${formatMaybe(record.stressLoad)}`
-        }
-        value={formatMaybe(record.stressScore)}
-      />
-      <Row
-        label="Restorative time"
-        note={
-          record.daytimeRecovery === null
-            ? 'Needs daytime stress samples.'
-            : `${record.restorativeMinutes} of ${record.coveredMinutes} quiet minutes`
-        }
-        value={formatMaybe(record.daytimeRecovery)}
-      />
-      <Row
-        label="Sleep score"
-        note={night ? 'Estimated from the stages that ended this day.' : 'No night ending this day.'}
-        value={night ? `${night.sleepScore}` : '—'}
-      />
-      <Row
-        label="Resting heart rate"
-        note={
-          !night
-            ? 'No night ending this day.'
-            : night.restingHrScore === null
-              ? 'Needs a personal baseline from earlier nights.'
-              : night.restingHr !== null
-                ? `${formatMaybe(night.restingHr)} bpm vs earlier nights`
-                : 'No overnight heart rate.'
-        }
-        value={formatMaybe(night?.restingHrScore ?? null)}
-      />
-      <Row
-        label="HRV balance"
-        note={
-          !night
-            ? 'No night ending this day.'
-            : night.hrvScore === null
-              ? 'Needs overnight HRV and a personal baseline.'
-              : night.hrvAverage !== null
-                ? `Average ${formatMaybe(night.hrvAverage)} vs earlier nights`
-                : 'No overnight HRV.'
-        }
-        value={formatMaybe(night?.hrvScore ?? null)}
-      />
-      <Row
-        label="Recovery index"
-        note={
-          !night
-            ? 'No night ending this day.'
-            : night.recoveryIndexScore === null
-              ? 'Needs enough overnight heart-rate samples.'
-              : night.recoveryIndexPosition !== null
-                ? `Lowest heart rate at ${Math.round(night.recoveryIndexPosition * 100)}% through the night`
-                : 'No overnight heart rate.'
-        }
-        value={formatMaybe(night?.recoveryIndexScore ?? null)}
-      />
+    <View style={styles.meaning}>
+      <Text style={styles.meaningTitle}>What do these mean?</Text>
+      <Text style={styles.meaningBody}>
+        Recovery is how well you are recovering from mental or physical stress
+      </Text>
+      <Text style={styles.meaningBody}>
+        Stress management is how well your stress seemed to stay under control rather than variate.
+      </Text>
+      <Text style={styles.meaningBody}>
+        Sleep recovery is how well you managed to restore and recover during sleep.
+      </Text>
     </View>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.value}>{value}</Text>
-      <Text style={styles.meta}>{label}</Text>
-    </View>
-  );
-}
-
-function Row({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.rowHead}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        <Text style={styles.rowValue}>{value}</Text>
-      </View>
-      <Text style={styles.meta}>{note}</Text>
-    </View>
-  );
-}
-
-function formatMaybe(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  return Number.isInteger(value) ? `${value}` : value.toFixed(1);
+function recoveryRank(level: RecoveryLevel): number {
+  return RECOVERY_LEVELS.indexOf(level);
 }
 
 const styles = StyleSheet.create({
@@ -190,65 +130,56 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    gap: 14,
+    gap: 16,
     padding: 20,
     paddingBottom: 40,
   },
   date: {
     color: colors.text,
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '700',
   },
   vital: {
     color: colors.text,
-    fontSize: 40,
+    fontSize: 44,
     fontWeight: '700',
   },
-  summaryRow: {
-    flexDirection: 'row',
-    gap: 12,
+  change: {
+    color: colors.muted,
+    fontSize: 17,
+    lineHeight: 24,
   },
-  stat: {
-    flex: 1,
-    gap: 2,
+  metrics: {
+    gap: 10,
   },
-  value: {
+  metric: {
     color: colors.text,
-    fontSize: 28,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '700',
+    fontSize: 19,
+    fontWeight: '600',
+    lineHeight: 26,
   },
   meta: {
     color: colors.muted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  block: {
-    gap: 12,
-    marginTop: 4,
-  },
-  section: {
-    color: colors.text,
     fontSize: 16,
+    lineHeight: 22,
+  },
+  meaning: {
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 10,
+    marginTop: 8,
+    padding: 16,
+  },
+  meaningTitle: {
+    color: colors.text,
+    fontSize: 17,
     fontWeight: '700',
   },
-  row: {
-    gap: 2,
-  },
-  rowHead: {
-    alignItems: 'baseline',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  rowLabel: {
-    color: colors.text,
+  meaningBody: {
+    color: colors.muted,
     fontSize: 15,
-    fontWeight: '600',
-  },
-  rowValue: {
-    color: colors.text,
-    fontSize: 18,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '700',
+    lineHeight: 22,
   },
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Rect } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 
 import { success, tap } from '../haptics';
 import {
@@ -15,9 +15,11 @@ import {
   type StressSummary,
 } from '../model';
 import {
+  recoveryLevel,
+  resilienceLevel,
+  type RecoveryLevel,
   type ResilienceLevel,
   type ResilienceOverview,
-  type ResilienceWeekPoint,
 } from '../resilience';
 import {
   FEVER_C,
@@ -407,101 +409,49 @@ export function ResiliencePanel({ overview }: { overview: ResilienceOverview }) 
   }
 
   const was = overview.previous.reading;
-  const wasLine = was
+  const changeLine = was
     ? overview.change === 'up'
-      ? `Was ${was.level} yesterday ↑`
+      ? `up from yesterday: ${was.level}`
       : overview.change === 'down'
-        ? `Was ${was.level} yesterday ↓`
-        : `Was ${was.level} yesterday`
+        ? `down from yesterday: ${was.level}`
+        : `same as yesterday: ${was.level}`
     : 'No reading yesterday';
+  const recoveryChange =
+    was === null
+      ? null
+      : recoveryRank(reading.recovery.level) > recoveryRank(was.recovery.level)
+        ? 'up'
+        : recoveryRank(reading.recovery.level) < recoveryRank(was.recovery.level)
+          ? 'down'
+          : 'same';
+  const recoveryLine =
+    was && recoveryChange
+      ? recoveryChange === 'same'
+        ? `Recovery is ${reading.recovery.level} - same as yesterday: ${was.recovery.level}`
+        : `Recovery is ${reading.recovery.level} - ${recoveryChange} from yesterday: ${was.recovery.level}`
+      : `Recovery is ${reading.recovery.level}`;
 
   return (
     <View style={styles.block}>
-      <View style={styles.heartReadout}>
-        <View>
-          <Text style={[styles.vitalValue, { color: resilienceColor(reading.level) }]}>{reading.level}</Text>
-          <Text style={styles.meta}>{`${reading.score} · ${wasLine}`}</Text>
-        </View>
-      </View>
-      <Text style={[styles.meta, { color: colors.resilience }]}>
-        {`Recovery ${reading.recovery.level} · ${reading.recovery.score}`}
-      </Text>
-      <WeekBars points={overview.week} />
-      <View style={styles.summaryRow}>
-        <View style={styles.summaryStat}>
-          <Text style={styles.summaryValue}>{reading.components.stress}</Text>
-          <Text style={styles.meta}>Stress</Text>
-        </View>
-        <View style={styles.summaryStat}>
-          <Text style={styles.summaryValue}>{reading.components.daytimeRecovery}</Text>
-          <Text style={styles.meta}>Daytime</Text>
-        </View>
-        <View style={styles.summaryStat}>
-          <Text style={styles.summaryValue}>{reading.components.nightRecovery}</Text>
-          <Text style={styles.meta}>Night</Text>
-        </View>
+      <Text style={[styles.vitalValue, { color: resilienceColor(reading.level) }]}>{reading.level}</Text>
+      <Text style={styles.meta}>{changeLine}</Text>
+      <View style={styles.resilienceMetrics}>
+        <Text style={[styles.resilienceMetric, { color: colors.resilience }]}>{recoveryLine}</Text>
+        <Text style={styles.resilienceMetric}>
+          {`Stress management: ${resilienceLevel(reading.components.stress)}`}
+        </Text>
+        <Text style={styles.resilienceMetric}>
+          {`Sleep recovery: ${recoveryLevel(reading.components.nightRecovery)}`}
+        </Text>
       </View>
     </View>
   );
 }
 
-const WEEK_HEIGHT = 88;
-const WEEK_BAR_MAX = 64;
+const RECOVERY_LEVELS: RecoveryLevel[] = ['Pay attention', 'Fair', 'Good', 'Optimal'];
 
-function WeekBars({ points }: { points: ResilienceWeekPoint[] }) {
-  const width = 280;
-  const gap = 8;
-  const barWidth = (width - gap * (points.length - 1)) / Math.max(points.length, 1);
-
-  return (
-    <View accessibilityLabel="Resilience over the last seven days" style={styles.weekBlock}>
-      <Svg height={WEEK_HEIGHT} width="100%" viewBox={`0 0 ${width} ${WEEK_HEIGHT}`}>
-        {points.map((point, index) => {
-          const x = index * (barWidth + gap);
-          if (point.value === null || point.level === null) {
-            return (
-              <Rect
-                key={point.key}
-                x={x}
-                y={WEEK_BAR_MAX - 4}
-                width={barWidth}
-                height={4}
-                rx={2}
-                fill={colors.line}
-              />
-            );
-          }
-          const height = Math.max(4, (point.value / 100) * WEEK_BAR_MAX);
-          return (
-            <Rect
-              key={point.key}
-              x={x}
-              y={WEEK_BAR_MAX - height}
-              width={barWidth}
-              height={height}
-              rx={3}
-              fill={resilienceColor(point.level)}
-              opacity={point.today ? 1 : 0.75}
-            />
-          );
-        })}
-      </Svg>
-      <View style={styles.weekLabels}>
-        {points.map((point) => (
-          <Text key={point.key} style={[styles.weekLabel, point.today && styles.weekToday]}>
-            {weekdayLetter(point.key)}
-          </Text>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function weekdayLetter(key: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-  if (!match) return '—';
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return date.toLocaleDateString(undefined, { weekday: 'narrow' });
+function recoveryRank(level: RecoveryLevel): number {
+  return RECOVERY_LEVELS.indexOf(level);
 }
 
 export function HeartRateChart({
@@ -942,26 +892,18 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     fontWeight: '700',
   },
+  resilienceMetrics: {
+    gap: 6,
+    marginTop: 10,
+  },
+  resilienceMetric: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+  },
   heartBlock: {
     gap: 12,
-  },
-  weekBlock: {
-    gap: 6,
-    marginTop: 4,
-  },
-  weekLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  weekLabel: {
-    color: colors.muted,
-    flex: 1,
-    fontSize: 11,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  weekToday: {
-    color: colors.text,
   },
   heartReadout: {
     alignItems: 'center',
