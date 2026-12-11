@@ -15,9 +15,7 @@ import {
   type StressSummary,
 } from '../model';
 import {
-  recoveryLevel,
   resilienceLevel,
-  type RecoveryLevel,
   type ResilienceLevel,
   type ResilienceOverview,
 } from '../resilience';
@@ -416,42 +414,27 @@ export function ResiliencePanel({ overview }: { overview: ResilienceOverview }) 
         ? `down from yesterday: ${was.level}`
         : `same as yesterday: ${was.level}`
     : 'No reading yesterday';
-  const recoveryChange =
-    was === null
-      ? null
-      : recoveryRank(reading.recovery.level) > recoveryRank(was.recovery.level)
-        ? 'up'
-        : recoveryRank(reading.recovery.level) < recoveryRank(was.recovery.level)
-          ? 'down'
-          : 'same';
-  const recoveryLine =
-    was && recoveryChange
-      ? recoveryChange === 'same'
-        ? `Recovery is ${reading.recovery.level} - same as yesterday: ${was.recovery.level}`
-        : `Recovery is ${reading.recovery.level} - ${recoveryChange} from yesterday: ${was.recovery.level}`
-      : `Recovery is ${reading.recovery.level}`;
+  const recovery = reading.recovery.level;
+  const stress = resilienceLevel(reading.components.stress);
+  const sleep = resilienceLevel(reading.components.nightRecovery);
 
   return (
     <View style={styles.block}>
       <Text style={[styles.vitalValue, { color: resilienceColor(reading.level) }]}>{reading.level}</Text>
       <Text style={styles.meta}>{changeLine}</Text>
       <View style={styles.resilienceMetrics}>
-        <Text style={[styles.resilienceMetric, { color: colors.resilience }]}>{recoveryLine}</Text>
-        <Text style={styles.resilienceMetric}>
-          {`Stress management: ${resilienceLevel(reading.components.stress)}`}
+        <Text style={[styles.resilienceMetric, { color: resilienceColor(recovery) }]}>
+          {`Recovery: ${recovery}`}
         </Text>
-        <Text style={styles.resilienceMetric}>
-          {`Sleep recovery: ${recoveryLevel(reading.components.nightRecovery)}`}
+        <Text style={[styles.resilienceMetric, { color: resilienceColor(stress) }]}>
+          {`Stress management: ${stress}`}
+        </Text>
+        <Text style={[styles.resilienceMetric, { color: resilienceColor(sleep) }]}>
+          {`Sleep recovery: ${sleep}`}
         </Text>
       </View>
     </View>
   );
-}
-
-const RECOVERY_LEVELS: RecoveryLevel[] = ['Pay attention', 'Fair', 'Good', 'Optimal'];
-
-function recoveryRank(level: RecoveryLevel): number {
-  return RECOVERY_LEVELS.indexOf(level);
 }
 
 export function HeartRateChart({

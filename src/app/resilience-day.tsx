@@ -8,15 +8,11 @@ import { colors } from '../components/ui';
 import {
   addDays,
   levelRank,
-  recoveryLevel,
   resilienceLevel,
   resilienceStatus,
-  type RecoveryLevel,
   type ResilienceStatus,
 } from '../resilience';
 import { useAppState } from '../state/AppProvider';
-
-const RECOVERY_LEVELS: RecoveryLevel[] = ['Pay attention', 'Fair', 'Good', 'Optimal'];
 
 export default function ResilienceDayScreen() {
   const { day } = useLocalSearchParams<{ day?: string | string[] }>();
@@ -72,9 +68,9 @@ function DayDetail({
     : 'No reading yesterday';
 
   const recoveryChange = was
-    ? recoveryRank(reading.recovery.level) > recoveryRank(was.recovery.level)
+    ? levelRank(reading.recovery.level) > levelRank(was.recovery.level)
       ? 'up'
-      : recoveryRank(reading.recovery.level) < recoveryRank(was.recovery.level)
+      : levelRank(reading.recovery.level) < levelRank(was.recovery.level)
         ? 'down'
         : 'same'
     : null;
@@ -84,18 +80,20 @@ function DayDetail({
         ? `Recovery is ${reading.recovery.level} · same as yesterday: ${was.recovery.level}`
         : `Recovery is ${reading.recovery.level} · ${recoveryChange} from yesterday: ${was.recovery.level}`
       : `Recovery is ${reading.recovery.level}`;
+  const stress = resilienceLevel(reading.components.stress);
+  const sleep = resilienceLevel(reading.components.nightRecovery);
 
   return (
     <>
       <Text style={[styles.vital, { color: resilienceColor(reading.level) }]}>{reading.level}</Text>
       <Text style={styles.change}>{changeLine}</Text>
       <View style={styles.metrics}>
-        <Text style={[styles.metric, { color: colors.resilience }]}>{recoveryLine}</Text>
-        <Text style={styles.metric}>
-          {`Stress management: ${resilienceLevel(reading.components.stress)}`}
+        <Text style={[styles.metric, { color: resilienceColor(reading.recovery.level) }]}>{recoveryLine}</Text>
+        <Text style={[styles.metric, { color: resilienceColor(stress) }]}>
+          {`Stress management: ${stress}`}
         </Text>
-        <Text style={styles.metric}>
-          {`Sleep recovery: ${recoveryLevel(reading.components.nightRecovery)}`}
+        <Text style={[styles.metric, { color: resilienceColor(sleep) }]}>
+          {`Sleep recovery: ${sleep}`}
         </Text>
       </View>
       <MeaningBox />
@@ -118,10 +116,6 @@ function MeaningBox() {
       </Text>
     </View>
   );
-}
-
-function recoveryRank(level: RecoveryLevel): number {
-  return RECOVERY_LEVELS.indexOf(level);
 }
 
 const styles = StyleSheet.create({

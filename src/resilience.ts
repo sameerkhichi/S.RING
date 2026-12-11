@@ -6,7 +6,7 @@ import { scoreSleepNight } from './sleepScore';
 // rate, HRV, steps and sleep stages. Every number below is heuristic and not clinical.
 
 export type ResilienceLevel = 'Limited' | 'Adequate' | 'Solid' | 'Strong' | 'Exceptional';
-export type RecoveryLevel = 'Pay attention' | 'Fair' | 'Good' | 'Optimal';
+export type RecoveryLevel = ResilienceLevel;
 
 export const RESILIENCE_WINDOW_DAYS = 14;
 export const MIN_COMPLETE_DAYS = 5;
@@ -108,10 +108,7 @@ export function resilienceLevel(score: number): ResilienceLevel {
 }
 
 export function recoveryLevel(score: number): RecoveryLevel {
-  if (score < 50) return 'Pay attention';
-  if (score < 70) return 'Fair';
-  if (score < 85) return 'Good';
-  return 'Optimal';
+  return resilienceLevel(score);
 }
 
 export function levelRank(level: ResilienceLevel): number {
