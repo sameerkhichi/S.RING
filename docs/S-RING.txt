@@ -21,7 +21,7 @@ Notes
 - Resilience is estimated on the phone from stress, heart rate, HRV, steps, and sleep. The ring does not send it. Processed and Both put it under processed.resilience. The calculation is under Resilience.
 
 Bluetooth
-CoreBluetooth is used to connect to the BLE signal the ring advertises and then downloads data off of the ring, then sleeps again to avoid battery drain. IOS builds discovers two services and four characteristics: UART write 6E400002 and notify 6E400003 on 6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E, and big-data notify DE5BF729 and write DE5BF72A on DE5BF728-D711-4E47-AF26-65E3012A5DC7. Avoid connecting the ring directly from bluetooth settings, and pair it via the app. It may show up after you pair it through the app on your phones bluetooth settings - that is ok.
+CoreBluetooth is used to connect to the BLE signal the ring advertises and then downloads data off of the ring, then sleeps again to avoid battery drain. The first connection of a launch waits until iOS has delivered a Bluetooth restore, or two seconds after the radio stays on. A launch where the radio never finishes starting skips that one connection and tries again. It does not count as a failed download. IOS builds discovers two services and four characteristics: UART write 6E400002 and notify 6E400003 on 6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E, and big-data notify DE5BF729 and write DE5BF72A on DE5BF728-D711-4E47-AF26-65E3012A5DC7. Avoid connecting the ring directly from bluetooth settings, and pair it via the app. It may show up after you pair it through the app on your phones bluetooth settings - that is ok.
 
 You can find what services we are using from the ring by looking on the configure page on the rings section at the top.
 

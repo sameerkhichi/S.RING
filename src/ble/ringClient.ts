@@ -5,7 +5,7 @@ import { base64ToBytes, bytesToBase64 } from './base64';
 import { bluetoothReady, bluetoothUnavailableMessage, shouldRetryBluetoothConnect } from './bluetoothReady';
 import { debugLog, flushDebugLog } from './debugLog';
 import { rememberRingServices } from './ringServices';
-import { getBleManager, waitForBluetoothPoweredOn } from './manager';
+import { getBleManager, waitForBluetoothPoweredOn, waitForFirstBluetoothUse } from './manager';
 import { isValidPacket } from './packet';
 import {
   type RawSensorFrame,
@@ -157,6 +157,7 @@ export class RingClient {
 
   static async connect(deviceId: string): Promise<RingClient> {
     debugLog(`Connecting ${deviceId}`);
+    await flushDebugLog();
     const manager = getBleManager();
     let device: Device | null = null;
     let client: RingClient | null = null;
@@ -1060,6 +1061,8 @@ export function hasOpenRing(ringId: string): boolean {
 }
 
 export async function openRing(ringId: string): Promise<RingClient> {
+  const first = await waitForFirstBluetoothUse();
+  if (first === 'skip') throw new Error('Bluetooth is not ready.');
   const radio = await waitForBluetoothPoweredOn();
   if (bluetoothReady(radio) !== 'ready') {
     debugLog(`Bluetooth is ${radio}. Leaving the ring closed.`);

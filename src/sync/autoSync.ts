@@ -27,12 +27,14 @@ import {
   saveQueue,
 } from './storage';
 import { backgroundExpired } from './backgroundBudget';
+import { bluetoothConnectDeferred } from '../ble/bluetoothReady';
 import { prepareRestoredRing } from '../ble/manager';
 import { collectRing } from './syncRing';
 import { loadResilienceRecords } from './resilienceStore';
 import { postPayload } from './upload';
 
 const PAUSED_WAIT_MS = 30 * 1000;
+const BLUETOOTH_RETRY_MS = 15 * 1000;
 
 export type AutoSyncResult = {
   outcome: 'idle' | 'synced' | 'saved' | 'failed';
@@ -171,6 +173,14 @@ async function downloadCatchUp(
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Sync failed.';
     debugLog(message);
+    if (bluetoothConnectDeferred(error)) {
+      const note = uploaded?.message ? `${uploaded.message} ${message}` : message;
+      return reported(
+        { outcome: 'idle', waitMs: BLUETOOTH_RETRY_MS, message: note },
+        false,
+        packetsSent(uploaded),
+      );
+    }
     const failed: AutoSyncState = { ...(await loadAutoSyncState()), failedAt: new Date().toISOString() };
     await saveAutoSyncState(failed);
     const note = uploaded?.message ? `${uploaded.message} ${message}` : message;
@@ -318,6 +328,9 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Sync failed.';
       debugLog(message);
+      if (bluetoothConnectDeferred(error)) {
+        return { outcome: 'idle', waitMs: BLUETOOTH_RETRY_MS, message };
+      }
       const failed: AutoSyncState = { ...(await loadAutoSyncState()), failedAt: new Date().toISOString() };
       await saveAutoSyncState(failed);
       const pending = await loadQueue();
