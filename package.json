@@ -34,7 +34,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/ble/protocol.test.ts src/ble/bluetoothReady.test.ts src/ble/ringSettings.test.ts src/ble/storedVitals.test.ts src/ble/sleep.test.ts src/ble/scanList.test.ts src/model.test.ts src/profile.test.ts src/relativeTime.test.ts src/sleepScore.test.ts src/resilience.test.ts src/sync/batteryAlert.test.ts src/sync/temperatureAlert.test.ts src/sync/queue.test.ts src/sync/schedule.test.ts src/sync/upload.test.ts src/sync/backgroundWake.test.ts src/sync/backgroundBudget.test.ts src/sync/wakeNotice.test.ts src/sync/goalAlert.test.ts"
+    "test": "tsx --test src/ble/protocol.test.ts src/ble/bluetoothReady.test.ts src/ble/ringSettings.test.ts src/ble/storedVitals.test.ts src/ble/sleep.test.ts src/ble/scanList.test.ts src/model.test.ts src/profile.test.ts src/relativeTime.test.ts src/sleepScore.test.ts src/resilience.test.ts src/sync/batteryAlert.test.ts src/sync/temperatureAlert.test.ts src/sync/queue.test.ts src/sync/schedule.test.ts src/sync/upload.test.ts src/sync/backgroundWake.test.ts src/sync/backgroundBudget.test.ts src/sync/wakeNotice.test.ts src/sync/goalAlert.test.ts src/sync/leaveOpen.test.ts"
   },
   "private": true,
   "overrides": {

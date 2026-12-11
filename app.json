@@ -51,6 +51,7 @@
       "expo-router",
       "./plugins/withColmiServices",
       "./plugins/withBackgroundWake",
+      "./plugins/withLeaveOpenNotice",
       [
         "expo-notifications",
         {
