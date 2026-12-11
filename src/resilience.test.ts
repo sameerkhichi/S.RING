@@ -129,12 +129,14 @@ test('levels follow the documented bands', () => {
   assert.equal(resilienceLevel(70), 'Strong');
   assert.equal(resilienceLevel(84), 'Strong');
   assert.equal(resilienceLevel(85), 'Exceptional');
-  assert.equal(recoveryLevel(49), 'Pay attention');
-  assert.equal(recoveryLevel(50), 'Fair');
-  assert.equal(recoveryLevel(69), 'Fair');
-  assert.equal(recoveryLevel(70), 'Good');
-  assert.equal(recoveryLevel(84), 'Good');
-  assert.equal(recoveryLevel(85), 'Optimal');
+  assert.equal(recoveryLevel(39), 'Limited');
+  assert.equal(recoveryLevel(40), 'Adequate');
+  assert.equal(recoveryLevel(54), 'Adequate');
+  assert.equal(recoveryLevel(55), 'Solid');
+  assert.equal(recoveryLevel(69), 'Solid');
+  assert.equal(recoveryLevel(70), 'Strong');
+  assert.equal(recoveryLevel(84), 'Strong');
+  assert.equal(recoveryLevel(85), 'Exceptional');
 });
 
 test('daytime stress load and restorative minutes need six samples', () => {
