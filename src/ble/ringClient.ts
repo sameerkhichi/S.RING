@@ -2,9 +2,10 @@ import type { Device, Subscription } from '@sfourdrinier/react-native-ble-plx';
 
 import type { BatteryReading, HeartRateSample, MetricSample, SleepNight, StepSample, VitalSpot } from '../model';
 import { base64ToBytes, bytesToBase64 } from './base64';
-import { debugLog } from './debugLog';
+import { bluetoothReady, bluetoothUnavailableMessage, shouldRetryBluetoothConnect } from './bluetoothReady';
+import { debugLog, flushDebugLog } from './debugLog';
 import { rememberRingServices } from './ringServices';
-import { getBleManager } from './manager';
+import { getBleManager, waitForBluetoothPoweredOn } from './manager';
 import { isValidPacket } from './packet';
 import {
   type RawSensorFrame,
@@ -1051,7 +1052,7 @@ function forgetRingSession(client: RingClient): void {
 
 function shouldRetryConnect(error: unknown): boolean {
   const message = error instanceof Error ? error.message : '';
-  return !/powered off|unauthorized|not authorized|permission/i.test(message);
+  return shouldRetryBluetoothConnect(message);
 }
 
 export function hasOpenRing(ringId: string): boolean {
@@ -1059,6 +1060,12 @@ export function hasOpenRing(ringId: string): boolean {
 }
 
 export async function openRing(ringId: string): Promise<RingClient> {
+  const radio = await waitForBluetoothPoweredOn();
+  if (bluetoothReady(radio) !== 'ready') {
+    debugLog(`Bluetooth is ${radio}. Leaving the ring closed.`);
+    void flushDebugLog();
+    throw new Error(bluetoothUnavailableMessage(radio));
+  }
   const current = openSession;
   if (current?.ringId === ringId && (await current.client.connected())) {
     debugLog(`Reusing connection ${ringId}`);
