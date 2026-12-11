@@ -4,10 +4,7 @@ import type { BatteryReading, HeartRateSample, MetricSample, SleepNight, StepSam
 import { base64ToBytes, bytesToBase64 } from './base64';
 import { debugLog } from './debugLog';
 import { rememberRingServices } from './ringServices';
-import { AppState } from 'react-native';
-
-import { backgroundWakeRunning } from '../sync/backgroundBudget';
-import { getBleManager, waitForFirstBluetoothUse } from './manager';
+import { getBleManager } from './manager';
 import { isValidPacket } from './packet';
 import {
   type RawSensorFrame,
@@ -1062,10 +1059,6 @@ export function hasOpenRing(ringId: string): boolean {
 }
 
 export async function openRing(ringId: string): Promise<RingClient> {
-  // Foreground only. A background wake connects exactly as before, with no added wait.
-  if (AppState.currentState === 'active' && !backgroundWakeRunning()) {
-    await waitForFirstBluetoothUse();
-  }
   const current = openSession;
   if (current?.ringId === ringId && (await current.client.connected())) {
     debugLog(`Reusing connection ${ringId}`);

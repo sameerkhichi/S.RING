@@ -29,6 +29,7 @@ import {
 import { backgroundExpired } from './backgroundBudget';
 import { prepareRestoredRing } from '../ble/manager';
 import { collectRing } from './syncRing';
+import { loadResilienceRecords } from './resilienceStore';
 import { postPayload } from './upload';
 
 const PAUSED_WAIT_MS = 30 * 1000;
@@ -416,7 +417,8 @@ async function flushQueueNow(settings: AppSettings): Promise<AutoSyncResult | nu
 
   report('Sending to the API');
   await markUploadAttempted();
-  const flushed = await flushQueue(queue, (body) => postPayload(settings, body));
+  const days = await loadResilienceRecords().catch(() => []);
+  const flushed = await flushQueue(queue, (body) => postPayload(settings, body, new Date(), days));
   await saveQueue(flushed.remaining);
   snapshotSink?.({ queue: flushed.remaining, lastPayload: await loadLastPayload() });
   if (flushed.error) {
@@ -447,7 +449,8 @@ async function flushIfDue(settings: AppSettings): Promise<AutoSyncResult | null>
 
   report('Sending to the API');
   await markUploadAttempted();
-  const flushed = await flushQueue(queue, (body) => postPayload(settings, body));
+  const days = await loadResilienceRecords().catch(() => []);
+  const flushed = await flushQueue(queue, (body) => postPayload(settings, body, new Date(), days));
   await saveQueue(flushed.remaining);
   snapshotSink?.({ queue: flushed.remaining, lastPayload: await loadLastPayload() });
 

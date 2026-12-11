@@ -1,0 +1,6 @@
+{
+  "name": "testflight-diagnostics",
+  "version": "1.0.0",
+  "description": "TestFlight and Debug only local crash and memory diagnostics for S.RING",
+  "private": true
+}
