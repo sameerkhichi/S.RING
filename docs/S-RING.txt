@@ -1,6 +1,6 @@
-This BLEScraper is used to send data to Solloid through my smart ring.
+S.RING is a mobile application to scrape and collect data from a unencrypted smart ring and display/process data. While the ring comes with a basic app, this app has better visuals, more customization, and features for advanced users. Being as this is open-source. The data pulled and processed within the app is available for export through an endpoint weather it be an IP or route to a server. This lets you take data either raw JSON or processed values from the app. This doc is to explain and inform you of the background tasks of how the app works, what it does with data, and how it calculated what it does. 
 
-Ring: Colmi R09
+Ring: Colmi R09 - S.RING is built around this ring and will work for knockoffs or offbrands that are just the Colmi R09 rebranded. This has not been tested with other unencrypted smart rings.
 
 -----------------------------------------------------------------------------------------
 
@@ -11,83 +11,48 @@ Todo:
 
 Notes
 
-- App will be build using react native and typescript so I can use expo
-- The Bluetooth protocal will be handled through a known react native package to scan for BLE connections. Then a reverse engineered COLMI protocol to decode the raw data coming from the ring. 
-- The app will hold pending uploads of data until connections is re-established.
-- Sleep is saved on the phone when a wake downloads it. The ring can be on the table. Heart rate, steps, calories, distance, stress, blood oxygen, body temperature, and sleep already saved stay put. A later download updates the same timestamp, or the same sleep start, and does not delete the older records.
-- Config, at the bottom of the screen, can delete history records already saved on the phone. The user picks a start and an end in local time. Heart rate, steps, stress, HRV, blood oxygen, temperature, and sleep inside that range are removed from the saved reading. A sleep night is one record, so a range that covers any part of the night removes that night. Packets waiting to send stay in the queue and can still be uploaded. Nothing on the ring is erased, and a live read still pulls whatever the ring has. The ring keeps its own logs, so a later sync that reads those days can save them on the phone again.
-- Heart rate interval and the blood oxygen, stress, and HRV switches are stored on the ring. They stay with the power off and after the phone disconnects. Settings reads them when the ring is chosen again. The phone only keeps the last successful read. A download does not rewrite them. Heart rate can be 5, 15, 30, or 60 minutes. Five fills every stored slot. The firmware picks the other cadences: stress about every 30 minutes, HRV about every 60, blood oxygen about hourly, and skin temperature about every 30. The gesture switch is the ring's saved on/off. A download does not change it. What a wave does on the phone comes from an iOS Bluetooth bond, not from that switch.
-- The body-temperature card and a phone notification use the same lines. Fever is 38°C (100.4°F) or higher. Below 35°C (95°F) is mild hypothermia, below 32°C (89.6°F) is moderate, and below 28°C (82.4°F) is severe. 35.0°C through 37.9°C stays normal. The rules are under Body temperature.
-- Those controls are on the Settings screen at the top right of the home screen. Opening Settings reads the ring. Changing one control writes that field, then reads it back. If the ring is away, the screen shows the last read and the time. Write changes to the ring sends only the fields that were changed. An older ring that ignores HRV keeps the other three, and HRV is not written when the read fails.
-- While the app is open, nothing cycles the sensor. The phone downloads data the ring already stored on every background wake when the ring is nearby, and when the app is opened and 4 hours have passed. The Measure buttons run only when tapped. A download holds the radio for a short read, then disconnects, and the ring continues. iOS chooses whether a background wake runs. Swiping the app away can stop the next one until the app is opened again.
-- The sleep score and sleep debt are estimated on the phone from the stages. The ring does not send them. Raw and Both add them to each night. Processed puts them on the nights inside processed.sleep. The calculation is under Sleep score.
+- App was built using react native and typescript and compiled using expo
+- The Bluetooth protocal is handled through a known react native package to scan for BLE connections. Then a reverse engineered COLMI protocol to decode the raw data coming from the ring and processes it locally. 
+- The app can hold and queue readings to send automatically to an endpoint for regualar exports - and will also auto sync the ring so long as the app is left open in the background (on iphone).
+- Syncing doesnt require the ring to be worn and just has to be nearby to be connected.
+- The Colmi R09 stores a certain amount of day's worth of data, and each auto sync will read the ring's entire storgae - this then updates the app with any misisng information.
+- The ring has bits that configure its sensors reading. You can choose what sensors run their frequency checks in settings - by defualt they are all kept on. Stress and skin temp are taken every half hour. Sp02 and HRV levels are taken hourly, and heart rate can be taken as fast as every 5 minutes. Increasing this time interval increases battery life. The ring also has built in gesture control which can be pretty annoying. TURN GESTURE CONTROL OFF FROM THE QRING APP BEFORE DOWNLOADING SRING IF YOU DONT WANT GESTURE CONTROL.
+-Note that stress score is a value passed by the ring and is not calculated by S.RING - using HRV levels and heart rate you could calculate your own stress levels.
 - Resilience is estimated on the phone from stress, heart rate, HRV, steps, and sleep. The ring does not send it. Processed and Both put it under processed.resilience. The calculation is under Resilience.
-- Heart rate, blood oxygen, body temperature, and stress update from the newest saved sample after a download. Measure is not required. The Taken time is that sample's timestamp. A newer Measure still wins until a later stored sample arrives. Heart rate compares the last heartRate sample with realtimeHeartRate and realtimeHeartRateAt. A log download leaves realtimeHeartRate empty, and a merge keeps the previous probe, so the card does not read that field alone. The idle heart-rate graph is the stored 5-minute log. A live Measure draws its own trace, and that trace is dropped when the session stops. Blood oxygen and temperature come from the newest vitalSpots entry that has that field. The spo2 and bodyTemperatureC numbers on the snapshot are only the newest spot from the last download, so they can disagree with the spots the phone kept. The phone notification still uses bodyTemperatureC, not the spot the card shows. The stress number on the Stress card and the Today circle is the last stress sample, including overnight samples and samples from an earlier day. It is the ring's own 0–99 estimate. The phone does not invent one from heart rate. The stress graph is that stored series. Today average, peak, high time, band shares, and trend stay daytime-only. The line under the Today circles stays today's daytime average and peak. The bands and the day summary are under Stress score.
-- Will allow for HTTP/JSON communication with an API.
-- EAS Build will upload the ipa build to app store connect
-- App store connect will automatically add the app to testflight and will install on my phone
-- Testflight expires every 90 days. Will add a GitHub action to refresh the build every 60 days or on push to update code.
--Expo is run through my main email on google sign on.
 
 Bluetooth
+CoreBluetooth is used to connect to the BLE signal the ring advertises and then downloads data off of the ring, then sleeps again to avoid battery drain. IOS builds discovers two services and four characteristics: UART write 6E400002 and notify 6E400003 on 6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E, and big-data notify DE5BF729 and write DE5BF72A on DE5BF728-D711-4E47-AF26-65E3012A5DC7. Avoid connecting the ring directly from bluetooth settings, and pair it via the app. It may show up after you pair it through the app on your phones bluetooth settings - that is ok.
 
-The download uses CoreBluetooth and then disconnects. The iOS build discovers two services and four characteristics: UART write 6E400002 and notify 6E400003 on 6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E, and big-data notify DE5BF729 and write DE5BF72A on DE5BF728-D711-4E47-AF26-65E3012A5DC7. It does not discover any other characteristic or descriptor. Turning notifications on writes the client-config descriptor of those two notify characteristics. iPhone shows a Pair sheet only when a read or write comes back Insufficient Authentication. A build that only limited the service list still walked every characteristic and every descriptor of those two services, so the card can show two services while the sheet still appears. Tapping Pair stores a bond. Gesture keys can stay quiet right after that and start the next morning, when iOS connects the saved bond. This app does not open HID for that. Forget the ring again after this build is installed, and do not tap Pair. If a notify still returns Insufficient Authentication, the app drops the link. A phone that is powered off cannot download, because Bluetooth is off.
+You can find what services we are using from the ring by looking on the configure page on the rings section at the top.
 
-The Ring card lists the service UUIDs from the last connection, under Disconnect ring. That list is saved on the phone and is not sent to Solloid. After a normal download it is the two services above.
+An R09 normally exposes:
 
-An R09 normally exposes more than the app opens:
-
-- 6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E is the Nordic UART service. The app writes 6E400002 and listens on 6E400003. Heart rate, steps, battery, live sensors, and the wave detector go through here.
+- 6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E is the Nordic UART service. The app writes 6E400002 and listens on 6E400003. Heart rate, steps, battery, live sensors, and accelerometer/gesture control
 - DE5BF728-D711-4E47-AF26-65E3012A5DC7 is the vendor big-data service. Sleep and the larger stored logs go through here.
-- 00001812-0000-1000-8000-00805F9B34FB is Human Interface Device, the media remote. The app does not open this.
+- 00001812-0000-1000-8000-00805F9B34FB is Human Interface Device, the media remote. The app does not open this to avoid gesture control but still mgiht glitch out and you will need to disable this through Qring BEFORE pairing with S.RING.
 - 00001800-0000-1000-8000-00805F9B34FB Generic Access, 00001801-0000-1000-8000-00805F9B34FB Generic Attribute, 0000180A-0000-1000-8000-00805F9B34FB Device Information, and 0000180F-0000-1000-8000-00805F9B34FB Battery are the other standard services these rings commonly advertise. Battery in the app is read with the UART command, not the standard battery service.
 
-The card is the list for this ring. The usual set above is what these rings advertise, not a promise that this connection opened each one.
-
-Opening Settings reads the gesture switch before the other controls. The debug log names that read by command number and the ring's Bluetooth id. Command 5 is the palm gesture setting. Command 2 is the wave-detector setting. The phone asks for palm first and waits 5 seconds. If that reply never comes, it asks for the wave detector and waits another 5 seconds. The two lines land about 5 seconds apart:
-
+In debug logs you might find certain commands time out
 Command 5 on <ring id> timed out after 5000ms
 Command 2 on <ring id> timed out after 5000ms
+Command 5 is the palm gesture setting. Command 2 is the wave-detector setting. - If these are never provided these will naturally time out.
 
-A timeout means the ring sent no reply. The phone keeps the last gesture value it already saved and goes on to the other settings. Heart rate, steps, sleep, and the rest of a download use different command numbers, so these two lines do not mean that download failed.
+A timeout means the ring sent no reply. The phone keeps the last gesture value it already saved and goes on to the other settings.
 
 Automatic sync
 
-The phone does not have to stay open. iOS uses two local tasks, both compiled into the app. Neither one calls Expo. com.sameer.blescraper.refresh is a BGAppRefreshTask. The app registers and handles that identifier. com.expo.modules.backgroundtask.processing is a BGProcessingTask. Expo's background-task library registers and handles that identifier. There is no second handler for it. Both identifiers are listed in BGTaskSchedulerPermittedIdentifiers. UIBackgroundModes keeps bluetooth-central and processing, and adds fetch. The refresh handler is registered during application launch.
+iOS uses two local tasks, both compiled into the app. BGAppRefreshTask and BGProcessingTask. Both identifiers are listed in BGTaskSchedulerPermittedIdentifiers. UIBackgroundModes keeps bluetooth-central and processing, and adds fetch. The refresh handler is registered during application launch.
 
-The refresh request's earliest begin is 15 minutes. That is a floor, not a period. iOS chooses the real time from scheduling, settings, battery, and how the phone is used. Leaving BLEScraper in the app switcher does not promise a launch. Force-quitting can stop relaunch until the next open. Submitting the same identifier again replaces the pending request. The refresh handler submits the next refresh before the upload or the ring, so a failed connection or an expired run still leaves a request pending. A normal open submits a refresh only when BGTaskScheduler has no pending request for that identifier. That check is the native pending list.
+The refresh request's earliest begin is 15 minutes. iOS chooses when a request is actually carried out based on scheduling, settings, battery, and how the phone is used. Leaving S.RING in the background will let iOS do its thing and auto sync the ring for you so you always have data up to date. Force-quitting can stop relaunch until its opened again. Submitting the same identifier again replaces the pending request. The refresh handler submits the next refresh before the upload or the ring, so a failed connection or an expired run still leaves a request pending. A normal open submits a refresh only when BGTaskScheduler has no pending request for that identifier.  
 
-The processing request uses a 12-hour minimum so iOS still has a long overnight slot. Opening the app still waits 4 hours after the last saved download. That wait is logsAt in the phone's own schedule, not the system interval, and a background wake does not use it. A refresh reads about 2 days. A processing wake reads about 7 days. Opening the app still reads about 2 days. None of these start a live heart-rate, oxygen, or temperature session. The ring can be on the table. A background wake turns Bluetooth on, reads the ring when it is nearby, then disconnects.
+The processing request uses a 12-hour minimum so iOS still has a long overnight slot, this is mainly because iOS usually delegates background tasks ovenright. A refresh reads about 2 days. A processing wake reads about 7 days. Opening the app still reads about 2 days.  A background wake turns Bluetooth on, reads the ring when it is nearby, then disconnects.
 
-A wake uploads the queue first, then downloads, then uploads anything new. A missing ring keeps the queue. A missing network keeps the new samples on the phone. The download does not wait for Wi-Fi. logsAt moves only after the full download is saved. Samples already on the phone stay, merged by timestamp, and sleep nights merge by startedAt. An interrupted read does not get its own watermark. The next read asks for the same overlapping days, and the ring still holds about a week. One wake that finishes can still recover a missed day inside that week. A packet is added only when the merged reading changed.
-
-If iOS expires a wake, the phone closes the ring, drops the notify subscriptions, reports the task once, and leaves logsAt unchanged. Records already saved from a finished download stay. The in-flight read is not written piece by piece.
-
-Bluetooth is one BleManager from react-native-ble-plx. The restoration id is com.sameer.blescraper.ble. Startup calls getRestoredState once, then isDeviceConnected before any GATT discovery. A connected peripheral is reused. Otherwise RingClient connects through the same one-at-a-time ring gate. A connect waits until the central reports PoweredOn, up to 5 seconds. Unknown and Resetting are the states iOS reports while it restores Bluetooth after killing the app, and the connect is skipped if the radio never becomes ready. Restoration continues an outstanding Bluetooth operation after iOS kills the process. It does not schedule wakes.
-
-Settings, under Automatic background sync, has Wake notifications. The switch is on by default. Downloaded notifies after a wake saves a ring download. Sent notifies after at least one waiting packet is posted. Either, the default, sends one notice when a download was saved, packets were sent, or both. The switch off sends none of those. A failed connection or a failed post does not notify. Battery and temperature alerts ignore this switch. The notes screen still records the wake. Sync ring and a manual send do not use it. Android stays on its existing WorkManager path and does not use these two iOS tasks. Android shows a notification while that download is running.
-
-The ring writes heart rate on the interval saved in its own settings: 5, 15, 30, or 60 minutes. The stored heart-rate log still has a slot every 5 minutes, so a longer interval leaves some slots empty. Blood oxygen, stress, and HRV follow the cadences the firmware chooses. SpO2 comes back as hourly min and max pairs, several days in one reply. The phone keeps the higher of each pair. Temperature comes back one day at a time, as half-hour slots. Both land in vitalSpots. The phone keeps every spot it has saved. A later download updates a spot with the same timestamp and leaves older spots in place. Solloid should keep each spot by its timestamp. A later snapshot that no longer includes an old spot does not mean that spot should be deleted. A phone that is powered off cannot download them, because Bluetooth is off. A download does not change these settings.
-
-Each saved reading keeps the time the ring sent. An older day is not moved onto today. A sync adds a filled slot and queues that snapshot. The next sync adds later slots and leaves the ones already saved. Heart rate, blood oxygen, and body temperature build the day that way. A short blood-oxygen or temperature day is saved as far as the ring has filled it. The day does not have to be finished first. Blood oxygen includes today in that same reply. Temperature is requested for today through six days ago, today first. The cards show the newest of those times, so a new slot updates the card when its time is later than the one already shown. A missed interval is an empty slot and is not written. An empty 5-minute heart-rate slot stays out. An empty half hour of blood oxygen or temperature stays out.
-
-A sync sets the ring clock to UTC before it reads stress and HRV, and it sets the clock again immediately before those two reads. If the clock set fails, stress and HRV are skipped. Setting the clock does not rewrite a stress or HRV page that was already stored. That page keeps the clock it was opened with. A sample the ring stores after a successful set uses the new clock. The stress switch has to be on for a new stress sample to be written.
+A sync sets the ring clock to UTC before it reads stress and HRV, and it sets the clock again immediately before those two reads. If the clock set fails, stress and HRV are skipped. Setting the clock does not rewrite a stress or HRV page that was already stored. That page keeps the clock it was opened with. A sample the ring stores after a successful set uses the new clock. This was done to ensure samples were created with accurate time stamps.
 
 Confirmed through observation the ring does check heart rate every 5 minutes flat XX:05, XX:10 and so on. The red light for blood oxygen level does turn on hourly at XX:32. These times could change but they do indeed trigger. HRV, Step, calories, stress, distance all are also read on the ring confirmed through packets.
 
-Leaving the app open does not start extra sensor checks. Opening the app runs a download when one is due. The Measure buttons still run only when tapped.
-
-Sleep on the phone
-
-A wake stores the sleep nights still on the ring, whether or not the ring is being worn. Sleep is part of the same download as heart rate and steps. A refresh reads about 2 days. The overnight processing wake reads about 7 days. The ring can be nearby but off a finger. That read does not turn the lights on, and it does not replace the heart-rate or step samples already saved. The nights are merged into the saved reading by startedAt. A night the ring sends again replaces that start time. A night the ring no longer has stays on the phone. The Sleep screen and the upload queue both keep that merged list. Sync ring does the same thing if the ring is not on a finger. If the ring does not answer, the next wake tries again.
-
 Body profile and calculations
-
-Config has a Body profile card under the Arduino card. Birthday, sex, weight, and height are all optional. They are saved on the phone with the other settings and are never written to the ring. They are never uploaded either. The Arduino only receives the numbers worked out from them. The calorie goal sheet on the Today card shows a prompt to add them when birthday, weight, or height is missing. Sex is optional and does not count toward complete.
-
-Entry. Birthday is typed as YYYY-MM-DD. It has to be a real calendar date, not in the future, and give an age from 13 to 120. Age is never stored. The phone counts completed years from the birthday to its own local date each time it needs one. Weight is typed in kg or lb. Height is typed in cm, or in feet and inches. The unit toggles convert what is on screen. Everything is stored in metric (kg and cm) and the chosen units are remembered only so the form reopens the same way. Weight has to be 20 to 350 kg. Height has to be 90 to 250 cm. Inches have to be under 12. A blank field is stored as empty. An invalid field blocks Save and says why.
-
-Symbols: W is weight in kg, H is height in cm, A is age in completed years, s is the sex constant.
+Information about height, weight, age and gender are never publicized or collected.
 
   kg = lb x 0.45359237
   cm = (feet x 12 + inches) x 2.54
@@ -112,15 +77,12 @@ Each 15-minute block from the ring has steps, calories, and distanceMeters. The 
 
   total kcal = resting kcal + active kcal
 
-Rounding happens only after the blocks are summed, to whole kcal and whole meters, when a number is shown or uploaded. No block is rounded on its own.
+Rounding happens only after the blocks are summed, to whole kcal and whole meters, when a number is shown or uploaded. 
 
-Where it shows. The Today card's Calories circle and goal stay on active calories. Under it, with a full profile, it also says the total. The Steps circle distance uses the stride-based distance when height is set. Activity history uses the corrected distance and active calories, and a day opened from it adds Total cal and Resting cal when the profile is complete. Goal alerts count the same active calories as the circle, so the two agree.
-
-Assumptions. The ring's own calories field is treated as active-only. If it already includes some resting burn, total will read a little high. The formula is a walking estimate from steps, so cycling or other exercise that does not move the step count is not captured. Mifflin-St Jeor is an estimate for healthy adults. None of this is medical advice.
+Assumptions. The ring's own calories field is treated as active-only. If it already includes some resting burn, total will read a little high. The formula is a walking estimate from steps, so cycling or other exercise that does not move the step count is not captured. Mifflin-St Jeor is an estimate for healthy adults. Since these are estimate, and since rings or any wearable arent official medical devices - these values shouldnt be used in a medical context.
 
 Sleep score
-
-The ring does not report a score. The phone estimates one from the stages already stored and labels it estimated. Latency is left out. startedAt is when the ring opened the session, not when the person got into bed, so the phone does not pretend to know how long it took to fall asleep. The other four weights are divided by 0.95 so they still sum to 1:
+The ring does not report a sleep score we calcualte one. The phone estimates one from the stages already stored and labels it estimated. Latency is left out. startedAt is when the ring opened the session, not when the person got into bed, so the phone does not pretend to know how long it took to fall asleep. The other four weights are divided by 0.95 so they still sum to 1:
 
 score = (0.30 duration + 0.25 efficiency + 0.25 architecture + 0.15 continuity) / 0.95
 
@@ -136,7 +98,8 @@ Continuity uses minutesAwake and awakenings. 20 awake minutes or fewer scores 10
 
 If the last stage that is not trailing awake time is deep, the phone subtracts 5 points after the weighted sum and the card says "Ended in deep sleep."
 
-Age adjustment. With a birthday set in Body profile, the phone uses the age band below. With no birthday, the 18 to 39 row applies, so scores match what the app gave before the profile existed. These bands are heuristic, based on National Sleep Foundation duration ranges and the usual decline of deep sleep with age. They are not clinical.
+Age adjustment. 
+The phone uses the age band below. With no birthday, the 18 to 39 row applies. These bands are heuristic, based on National Sleep Foundation duration ranges and the usual decline of deep sleep with age. Again these are not actual clinical/medical values
 
   Age 13 to 17: need 9 hours. Duration plateau (score 100) 8 to 10 hours. Deep band 13% to 23%.
   Age 18 to 39: need 8 hours. Duration plateau 7 to 9 hours. Deep band 13% to 23%.
@@ -147,101 +110,55 @@ Duration is linear between these knots, written as (hours, score), where L is th
 
 Sleep debt uses the need from that band, 8 hours with no birthday. Nights are walked from oldest startedAt to newest, including nights the ring has already dropped and the phone kept. Each night adds minutesAsleep minus the need (480 with no birthday). Extra sleep pays the balance down, and the balance never goes above 0, so a long night does not create a credit. sleepDebtMinutes on a night is the minutes still owed after that night. The home sleep card and the newest history card show that balance. 0 is "No sleep debt."
 
-Raw and Both stamp score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes onto each night at send time, including a body that was already waiting in the queue. A live reading that sends "sleep": [] stays an empty list. Solloid can read the newest night's sleepDebtMinutes as the balance on the card. Processed puts those same fields on the nights inside processed.sleep and leaves the sample arrays out. Debt is still walked across every stored night, so a night inside a Today or This week window keeps the balance the card shows.
 
 Stress score
-
-The ring stores its own stress estimate, from 1 to 99, about every 30 minutes. Command 0x37 downloads that history, one day per request. The request names the day with a single offset byte (0 is today, 1 is yesterday), and the ring's pages carry no timestamp, so the phone dates each 30-minute slot from the day it asked for on the ring's UTC clock. HRV (0x39) works the same way. Stress samples dated before 2024 came from an older build that read the first values as a Unix timestamp. The phone drops them when it loads or merges a saved reading. Command 0x36 turns the logging on and off with the other automatic checks. The phone sets the ring clock to UTC before this read. That set does not change the time already stored on an old page. A page opened while the clock was wrong keeps that time. A sample stored after the set uses the new clock. If the clock set fails, the phone skips the stress and HRV download. Measure stress asks for one live reading with command 0x69, sensor type 0x08, and the phone saves that sample with the time it was taken. Zero and anything over 99 are ignored. The raw samples are the stress array in the JSON. The averages, bands, and trend are not stored as their own fields. Processed and Both add them under processed.stress when the reading is posted.
-
-These bands are labels in the app. They are not a confirmed QRing scale, and a 50 here is not a 50 on another device. 0–24 is Relaxed. 25–49 is Low. 50–74 is Moderate. 75–99 is High.
-
-A sample is daytime when it falls outside every sleep window, from startedAt up to but not including endedAt. The Today circle shows the newest saved stress sample, including an overnight sample or one from an earlier day, with that band under it. The line under the circles is today's daytime average and peak. With no daytime sample it says "No daytime stress yet."
-
-The Stress card, above Sleep, shows that same newest sample, and the Taken time is the sample's timestamp. A newer Measure still wins until a later stored sample arrives. The graph draws the stored stress series in time order, including samples that are not daytime. With no stored sample it says "No stress samples yet." The average, the peak, how long readings stayed at 75 or above, the share of samples in each band, and whether the last 3 hours are Rising, Falling, or Steady against the earlier part of today stay on today's daytime samples. That trend needs at least two samples on each side, and a gap of 5 points. High time counts each high sample as the gap until the next sample, capped at 60 minutes. The last sample of the day counts as 30 minutes.
-
-A 7-day average of earlier daytime samples appears once two earlier days exist. It says how many days it used when that is under 7. A 30-day average appears once 8 earlier days exist. The ring keeps about a week, so the longer average only fills in as the phone keeps older samples.
+The ring stores its own stress estimate, from 1 to 99, about every 30 minutes. Command 0x37 downloads that history.
 
 Overnight is the average of samples inside the latest sleep window. It is labeled Overnight and is not given a stress band. A higher overnight reading is kept apart from the daytime number.
 
-Stress history opens from the Stress card. It shows one month at a time, Sunday through Saturday. Each day with daytime samples shows that day's average, colored by the same bands, with the peak and the minimum under it. Previous and next month, and previous and next year, move the grid. Next month and next year stop at the current month. A day opens the samples the phone saved for that local day, drawn from midnight to midnight. Days with no daytime sample stay empty. The ring still keeps about a week, so a day only appears after the phone has stored it. The history reads the saved stress array and does not download older logs or change the upload.
+Body temperature - NOT MEDICAL VALUES AND ARE NOT TO BE USED IN A MEDICAL CONTEXT
+These simply are to give you an idea of what these body tempereatures could mean.
+38°C (100.4°F) or higher is Fever. 35.0°C up to 38°C is Normal. Below 35°C (95°F) is Mild hypothermia, and that band runs down to 32°C. Below 32°C (89.6°F) is Moderate hypothermia. Below 28°C (82.4°F) is Severe hypothermia. They are kept now so a severe reading can alert.
 
 Resilience
 
 The ring does not report resilience. The phone estimates it from the stress, heart-rate, HRV, step, and sleep samples already stored. Oura's own model is not published, so this is an approximation of their three contributors: daytime stress load, daytime restorative time, and nighttime recovery. Overnight stress is left out of the calculation and stays on the Stress card only. The numbers are heuristic and not clinical.
-
 A day is complete when it has daytime stress and a sleep night that ends that local day. Daytime means outside every sleep window, the same rule as Stress. At least six daytime stress samples are needed (about three hours). The stress load is 0.6 times the day's average stress plus 0.4 times the percent of those samples at 50 or above. The stress score is 100 minus that load.
-
 Restorative time counts a daytime stress sample when it is 24 or below and the 15-minute step block it falls in has under 20 steps, or when that block was never stored. Each sample counts for the gap until the next sample, capped at 60 minutes, and the last sample of the day counts as 30 minutes. The restorative score is the share of those covered minutes that were restorative, divided by 0.35, then capped at 100.
-
 Nighttime recovery averages the parts that are available for the night that ended that day. Sleep score is required and uses the estimate under Sleep score, with the age band from the Body profile. Resting heart rate is the mean of the three lowest heart-rate samples inside the night, compared with the personal baseline from earlier nights in the 28 days before. Three bpm or more below baseline scores 100, at baseline scores 75, and six bpm or more above scores 0. HRV balance is the mean overnight HRV against that same kind of baseline: a ratio of 1.10 or more scores 100, 1.0 scores 75, and 0.70 or less scores 0. Recovery index is where in the night the lowest heart rate lands: by the middle of the night scores 100, and 90% of the way through or later scores 0. Resting heart rate and HRV need three earlier nights with that reading before they contribute. Baselines only use earlier nights, never the night being scored.
-
 The day's value is 0.30 times the stress score, plus 0.20 times daytime recovery, plus 0.50 times nighttime recovery. The Recovery readout for that day leaves stress out and renormalizes the other two: (0.20 times daytime recovery + 0.50 times nighttime recovery) / 0.70.
-
 The Resilience reading is a weighted mean of the complete days in the 14 local days ending on the target day. The newest day weighs 14, the oldest weighs 1. That is why one rough night cannot tank it, and one great day cannot vault it. The same window and weights build the Recovery readout. Both need at least five complete days in that window, and at least ten distinct days of wear stored overall (any day with stress, sleep, heart rate, or HRV). Until those pass, the card says "Not enough data" and shows how many complete days and wear days it has.
-
 Resilience levels: under 40 is Limited, 40 to 54 is Adequate, 55 to 69 is Solid, 70 to 84 is Strong, and 85 or more is Exceptional. Recovery levels: under 50 is Pay attention, 50 to 69 is Fair, 70 to 84 is Good, and 85 or more is Optimal. The card shows the current level and score, what the level was yesterday, the Recovery line, a seven-day bar chart of each day's value, and the three 14-day component averages. "Was" is the same 14-day reading with the window ending yesterday.
-
 Scored days are saved on the phone under blescraper.resilience. A later download recomputes the days the payload still covers and keeps every stored day it no longer has, so the 14-day window and the baselines do not shrink when old samples go. Config's delete-history range removes those stored days in the same range. Nothing about resilience is written to the ring.
-
 Resilience history opens from the Resilience card. It uses the same month grid as Stress. Each day with a 14-day reading shows that score, colored by the level, with a short level name under it. The footer is the most common level that month and how many days had a reading. Opening a day shows the level and score as of that day, the Recovery line, what it was the day before, the three components, and the day's contributors with short notes. Days that do not meet the data rules say so.
-
 Processed and Both add the card math under processed.resilience when the reading is posted. Raw does not. The Body profile stays on the phone. The field list is under Sending to the Arduino IP.
 
-Heart rate history, blood oxygen history, and body temperature history each open from their own card. They use that same month grid. A day with samples shows the average, then the peak and the minimum. Heart rate and blood oxygen round the average to a whole number. Temperature rounds it to one decimal. The average is colored red for heart rate, by the blood-oxygen bands for SpO2, and by the temperature stage for body temperature. A day lists every saved reading with its local time. Overnight samples stay in that local day. Empty heart-rate slots stay out. A blood-oxygen day ignores a spot that has only temperature, and a temperature day ignores a spot that has only blood oxygen. Days the phone never stored stay empty. These screens read the saved heartRate array and vitalSpots. They do not download older logs or change the upload. The ring still keeps about a week. The phone keeps the heart-rate samples and vital spots it has already stored.
-
-Activity history opens from the Today card. The month grid shows that day's total steps, with the distance and calories under them. A day with a stored block appears, including a day whose totals are zero. A day with no blocks stays empty. Opening a day lists each 15-minute block with its local time, steps, distance, and calories, and the day's three totals sit above that list. With a Body profile, distance and calories use the phone's recalculation under Body profile and calculations, and a complete profile adds Total cal and Resting cal. Without one, they are the ring's numbers. It reads the saved steps array. It does not download older logs or change the saved samples.
-
-Body temperature
-
-The card shows the newest saved finger reading in °C, with Fahrenheit and the stage beside it. That reading is the latest vitalSpots entry with a temperature, from a download or from Measure, and the Taken time is that spot's timestamp. A newer Measure still wins until a later stored spot arrives. A half hour is saved when the ring sends it, including when the day is not finished. An empty half hour is not written. The bodyTemperatureC field on the snapshot is only the newest spot from the last download, so the card does not read that field. The phone notification still uses bodyTemperatureC. The thermometer runs from 24°C to 40°C.
-
-38°C (100.4°F) or higher is Fever. 35.0°C up to 38°C is Normal. Below 35°C (95°F) is Mild hypothermia, and that band runs down to 32°C. Below 32°C (89.6°F) is Moderate hypothermia. Below 28°C (82.4°F) is Severe hypothermia. Readings under 28°C used to be discarded. They are kept now so a severe reading can alert. A value still warming up, or anything under 20°C or over 43°C, is still ignored.
-
-A Measure tap or a background sync notifies from that latest reading. The first time it crosses a line, the phone notifies. A worse line notifies again right away. The same stage waits 4 hours, then reminds. A normal reading clears the notice. Opening the app uses the saved reading the same way. A sync that does not include a temperature leaves the last notice alone.
-
-The titles are "Body temperature is high", "Body temperature is low", "Body temperature is very low", and "Body temperature is dangerously low". Android posts these on a Body temperature channel. The stage is not its own JSON field. Raw and Both still send bodyTemperatureC. Processed sends the day's average, peak, and minimum under processed.temperature.
-
-Ring storage
-
-The R09 does not keep a month. The useful store is about a week: heart rate in 5-minute slots (288 a day) once automatic checks are on, steps in 15-minute blocks (96 a day), stored blood oxygen in hourly slots and temperature in half-hour slots, and roughly a week of sleep nights. Days older than that come back empty from the ring. A full week of JSON is a few hundred kilobytes, not a large flash log. There is no published chip size worth planning around.
-
-What the phone keeps
-
-The ring still only has about a week to send. Once a sample is on the phone, a later download does not delete it. The same timestamp is updated with the value the ring just sent. A missed week cannot be filled in later, because the ring no longer has those days.
-
-Steps, calories, and distance are one 15-minute block. They stay, with no age cutoff. Heart rate stays the same way. Stress stays the same way. Blood oxygen and body temperature stay in vitalSpots, with no 10-day cutoff. A spot that has only one of those fields does not erase the other field already saved at that timestamp. Sleep stays too. A night is matched by startedAt. The ring sending that night again replaces it. A night the ring no longer has stays on the phone.
 
 Duplicates
-
-The phone merges heart rate, steps, stress, and vital spots by timestamp, and sleep by startedAt, so the saved reading does not grow a second copy of the same minute or the same night. Raw and Both still post that whole snapshot whenever any sample is new, so the same minute can be posted again inside the next body. Processed posts the summary for the selected window instead of the sample arrays. That snapshot can now be older than the week still on the ring.
-
-A month-long cache is not worth it. The ring cannot resend anything older than about a week, so a month of keys does not make the filter safer. If Solloid appends rows, send only timestamps that were not in the last successful upload, and remember those timestamps for about 10 days. If Solloid replaces a row by timestamp, the full snapshot is fine and the phone does not need a second cache.
+The phone merges heart rate, steps, stress, and vital spots by timestamp, and sleep by startedAt, so it wont save duplicates just overwrite and fill in gaps.
 
 Two-day last reading
+The Last reading Steps number is two days because, while the app is open, every log read asks the ring for two days. This log is visible in the debug menue if you needed it.
 
-The Last reading Steps number is two days because, while the app is open, every log read asks the ring for two days. It is not a pile of readings that have not been sent yet.
+A processing wake asks for about 7 days. A refresh asks for about 2 days, the same window as an open-app sync. The phone also keeps earlier steps, heart rate, stress, blood oxygen, body temperature, and sleep, so after a while if the ring hasnt saved the saved reading can cover more than the two days an open-app sync just requested. The ring still returns nothing older than about a week.
 
-While the phone is disconnected, the ring keeps its own history. Steps are stored in 15-minute blocks. The heart-rate log has a slot every 5 minutes. The ring fills those slots on the interval saved in its settings, which can be 5, 15, 30, or 60 minutes. The ring does not send those blocks on its own. They stay on the ring until the phone connects and asks. A download reads them and does not change the saved interval.
+Export
+This project was created with the intention of making data accesible easily through a decent UI. This means you can send both raw and processed data to an endpoint for your own processing or needs!
 
-On a download, when a background wake runs, when 4 hours have passed with the app open, or when Sync ring is tapped, the phone connects, sets the ring clock to UTC, and requests the stored logs. An open-app read and a refresh ask for two days. Steps are yesterday (day offset 1) and today (day offset 0). Heart rate is the log for those same two days. The ring replies with the blocks it has stored. The phone saves that reply as the last reading and disconnects. Days older than yesterday can still sit on the ring. This open-app read does not ask for them.
+The Export section on Config chooses what that POST contains. The default is Raw. Raw is just plain JSON. Processed and Both carry the activity fields described below.
 
-Last reading Steps adds every step block in that reply, so the number is yesterday plus today. The Today card does not. It keeps the blocks that fall on the phone's local calendar day. A successful upload does not drop yesterday from the next read. The next open-app sync asks for two days again.
+processed.heartRate, processed.spo2, and processed.temperature are one row per local day in the window, with key, average, peak, and minimum. key is YYYY-MM-DD on the phone, not the UTC date. 
+processed.activity is one row per local day with key, steps, calories, and distanceMeters. calories and distanceMeters come from the ring directly. Each row also carries numbers worked out from the Body profile, using the formulas in Body profile and calculations: activeCalories (the recalculated active kcal, or the ring's calories when weight is empty), restingCalories, totalCalories (resting plus active), strideDistanceMeters (steps times stride, empty without height), and personalized (true when a weight or height was used). restingCalories and totalCalories are null until birthday, weight, and height are all set, and strideDistanceMeters is null without a height. All of these are whole numbers. They are worked out when the reading is sent, not when it was queued, so a packet that waited picks up a profile saved in the meantime.  
+processed.stress carries the card's today fields: current, average, peak, highMinutes, distribution, trend, overnight, week, and month. Its days array is the daytime average, peak, and minimum for each local day in the window. 
+processed.sleep.nights lists nights that overlap the window, each with startedAt, endedAt, score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes. processed.sleep.debtMinutes is the newest of those nights. processed.window is day, week, or all.
+processed.resilience carries the card's 14-day reading: level, score, daysUsed, completeDays, wearDays, recovery (score and level), components (stress, daytimeRecovery, nightRecovery), and previous (yesterday's level and score). level, score, recovery, components, and previous are null until the data rules under Resilience are met. Its days array is one row per local day in the window with key, daily, stressScore, daytimeRecovery, nightRecovery, recovery, complete, and the rolling score and level as of that day. processed.sleep.nights lists nights that overlap the window, each with startedAt, endedAt, score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes. processed.sleep.debtMinutes is the newest of those nights. processed.window is day, week, or all.
 
-A processing wake asks for about 7 days. A refresh asks for about 2 days, the same window as an open-app sync. The phone also keeps earlier steps, heart rate, stress, blood oxygen, body temperature, and sleep, so after a long wake the saved reading can cover more than the two days an open-app sync just requested. The ring still returns nothing older than about a week.
-
-Sending to the Arduino IP
-
-The last reading and the upload queue are different. After a read, the phone compares the new payload with the previous one. If something changed, the whole payload is added to a queue stored on the phone. The queue keeps that full reading. About once an hour, and when Send waiting readings is tapped, the app POSTs each queued body as JSON to the API URL in Settings. Sync ring sends that queue right away. That URL is the Arduino, reached through the home network and port forwarding, for example http://203.0.113.10:8080/ingest. An optional key is sent as the X-Api-Key header. A blank URL is not posted. A URL has to start with http:// or https://. An address with no scheme is rejected, and a response outside 200 through 299 leaves that reading in the queue. If the phone cannot reach that address, the queued readings stay on the phone and are tried again later. Sending or keeping that queue does not change what the ring returns on the next read.
-
-The Arduino card on Config chooses what that POST contains. The default is Raw. Raw is the sample JSON in Sleep upload, with no processed field. Processed sends source, syncedAt, ring, and processed, and leaves the sample arrays out. Both sends the Raw JSON and adds processed. The choice is saved on the phone and applied when the reading is sent, including a reading that was already waiting. Today, This week, and All limit processed only. Today is the phone's local calendar day. This week is the seven local days ending today. All uses every day stored on the phone. Raw sample arrays are not trimmed. Raw does not carry the recalculated calories or totals. Its steps array stays exactly as the ring reported it. Only the sleep score and debt on each night change with a birthday. Processed and Both carry the activity fields described below.
-
-processed.heartRate, processed.spo2, and processed.temperature are one row per local day in the window, with key, average, peak, and minimum. key is YYYY-MM-DD on the phone, not the UTC date. processed.activity is one row per local day with key, steps, calories, and distanceMeters. calories and distanceMeters stay the ring's own numbers, so a sketch that already reads them keeps working. Each row also carries numbers worked out from the Body profile, using the formulas in Body profile and calculations: activeCalories (the recalculated active kcal, or the ring's calories when weight is empty), restingCalories, totalCalories (resting plus active), strideDistanceMeters (steps times stride, empty without height), and personalized (true when a weight or height was used). restingCalories and totalCalories are null until birthday, weight, and height are all set, and strideDistanceMeters is null without a height. All of these are whole numbers. They are worked out when the reading is sent, not when it was queued, so a packet that waited picks up a profile saved in the meantime. Today's row counts only the resting burn so far on the phone's clock, so it grows between posts. An earlier day gets the whole BMR and does not change. The Today, This week, and All window filters these rows like the others. Birthday, weight, height, and sex are never in the body. Those rows do not repeat the samples. processed.stress carries the card's today fields: current, average, peak, highMinutes, distribution, trend, overnight, week, and month. Its days array is the daytime average, peak, and minimum for each local day in the window. processed.resilience carries the card's 14-day reading: level, score, daysUsed, completeDays, wearDays, recovery (score and level), components (stress, daytimeRecovery, nightRecovery), and previous (yesterday's level and score). level, score, recovery, components, and previous are null until the data rules under Resilience are met. Its days array is one row per local day in the window with key, daily, stressScore, daytimeRecovery, nightRecovery, recovery, complete, and the rolling score and level as of that day. processed.sleep.nights lists nights that overlap the window, each with startedAt, endedAt, score, scoreLabel, endedInDeepSleep, and sleepDebtMinutes. processed.sleep.debtMinutes is the newest of those nights. processed.window is day, week, or all.
-
-Config, at the bottom of the screen, can delete history records already saved on the phone. The user picks a start and an end in local time. Heart rate, steps, stress, HRV, blood oxygen, temperature, and sleep inside that range are removed from the saved reading. A sleep night is one record, so a range that covers any part of the night removes that night. Packets waiting to send stay in the queue and can still be uploaded. Nothing on the ring is erased, and a live read still pulls whatever the ring has. The ring keeps its own logs, so a later sync that reads those days can save them on the phone again.
+In the evnt you want to wipe the data stored in the app you can do so from the config menu
 
 Sleep upload
-
-Sync posts one JSON body to the API URL (HTTP or the port-forwarded Arduino IP). Content-Type is application/json. Raw and Both use the shape below. A live sensor reading uses that same shape and sends "sleep": []. Processed replaces this body with source, syncedAt, ring, and processed.
+Sync posts one JSON body to the API URL (HTTP or the port-forwarded Arduino IP). Content-Type is application/json.
+Raw and Both use the shape below. 
+A live sensor reading uses that same shape and sends "sleep": []. Processed replaces this body with source, syncedAt, ring, and processed.
 
 Timestamps are UTC ISO-8601. The app sets the ring clock to UTC, and sleep start/end are minutes after that midnight. If start is later than end, sleep began the evening before the wake-up day.
 
@@ -381,3 +298,6 @@ Processed for Today uses the same reading and adds the card math. Both is the Ra
     }
   }
 }
+
+Thank you for using S.RING - if you do use this or it helps, spread the word! It helps me as a developer to grow and gain exposure :)
+Using S.RING or modifying it to add your own twist using anything from this repository is welcome - please do credit me (Sameer khichi) Thank you!
