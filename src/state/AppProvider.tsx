@@ -234,6 +234,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
+    const enabled = settings.autoSync && Boolean(settings.ringId);
+    if (AppState.currentState === 'active' || !enabled) {
+      void cancelLeaveOpenNotice();
+    }
     let previous: AppStateStatus =
       AppState.currentState === 'active' || AppState.currentState === 'background' || AppState.currentState === 'inactive'
         ? AppState.currentState
@@ -241,7 +245,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const subscription = AppState.addEventListener('change', (next) => {
       const action = leaveOpenAppStateAction(previous, next);
       previous = next;
-      if (!settings.autoSync) {
+      if (!enabled) {
         if (action !== 'none') void cancelLeaveOpenNotice();
         return;
       }
@@ -252,7 +256,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       subscription.remove();
       void cancelLeaveOpenNotice();
     };
-  }, [ready, settings.autoSync]);
+  }, [ready, settings.autoSync, settings.ringId]);
 
   useEffect(() => {
     if (!ready) return;

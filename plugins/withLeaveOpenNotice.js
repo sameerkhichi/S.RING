@@ -1,4 +1,4 @@
-const { withMainActivity } = require('@expo/config-plugins');
+const { withAppDelegate, withMainActivity } = require('@expo/config-plugins');
 
 const MARKER = '// BLESCRAPER_LEAVE_OPEN_NOTICE';
 
@@ -54,6 +54,36 @@ const METHOD = `
   }
 `;
 
+function iosTerminateMethod(isPublic) {
+  const prefix = isPublic ? 'public override func' : 'override func';
+  return `
+  ${MARKER}
+  ${prefix} applicationWillTerminate(_ application: UIApplication) {
+    if UserDefaults.standard.bool(forKey: "blescraper.backgroundTaskRegistered") {
+      let content = UNMutableNotificationContent()
+      content.title = "Leave S.RING open"
+      content.body = "Leaving S.RING open will auto sync your ring with the app to keep all your data up to date."
+      content.sound = .default
+      if #available(iOS 15.0, *) {
+        content.interruptionLevel = .active
+      }
+      content.userInfo = ["kind": "leave-open"]
+      let request = UNNotificationRequest(
+        identifier: "ring-leave-open",
+        content: content,
+        trigger: nil
+      )
+      let semaphore = DispatchSemaphore(value: 0)
+      UNUserNotificationCenter.current().add(request) { _ in
+        semaphore.signal()
+      }
+      _ = semaphore.wait(timeout: .now() + 0.5)
+    }
+    super.applicationWillTerminate(application)
+  }
+`;
+}
+
 function ensureImports(source) {
   let next = source;
   const missing = REQUIRED_IMPORTS.filter((line) => !next.includes(line));
@@ -77,15 +107,65 @@ function patchMainActivity(source) {
   return `${next.slice(0, closing)}\n${METHOD}${next.slice(closing)}`;
 }
 
+function ensureSwiftImport(source, name) {
+  const line = `import ${name}`;
+  if (source.includes(line)) return source;
+  const match = source.match(/^import .+$/m);
+  if (!match || match.index == null) {
+    return `${line}\n${source}`;
+  }
+  const at = match.index + match[0].length;
+  return `${source.slice(0, at)}\n${line}${source.slice(at)}`;
+}
+
+function findClassClosingBrace(source, openBraceIndex) {
+  let depth = 0;
+  for (let i = openBraceIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function patchAppDelegate(source) {
+  if (source.includes(MARKER)) return source;
+  if (source.includes('func applicationWillTerminate')) return source;
+  let next = ensureSwiftImport(source, 'UserNotifications');
+  const classMatch = next.match(/(public\s+|open\s+)?class\s+AppDelegate\b[^{]*\{/);
+  if (!classMatch || classMatch.index == null) {
+    throw new Error('Leave-open notice could not find class AppDelegate.');
+  }
+  const openBrace = classMatch.index + classMatch[0].length - 1;
+  const closeBrace = findClassClosingBrace(next, openBrace);
+  if (closeBrace < 0) {
+    throw new Error('Leave-open notice could not find the end of AppDelegate.');
+  }
+  const isPublic = Boolean(classMatch[1] && /public|open/.test(classMatch[1]));
+  return `${next.slice(0, closeBrace)}${iosTerminateMethod(isPublic)}${next.slice(closeBrace)}`;
+}
+
 function withLeaveOpenNotice(config) {
-  return withMainActivity(config, (config) => {
-    if (config.modResults.language !== 'kt') {
+  config = withMainActivity(config, (mod) => {
+    if (mod.modResults.language !== 'kt') {
       throw new Error('Leave-open notice expects Kotlin MainActivity.');
     }
-    config.modResults.contents = patchMainActivity(config.modResults.contents);
-    return config;
+    mod.modResults.contents = patchMainActivity(mod.modResults.contents);
+    return mod;
   });
+  config = withAppDelegate(config, (mod) => {
+    if (mod.modResults.language !== 'swift') {
+      throw new Error('Leave-open notice expects Swift AppDelegate.');
+    }
+    mod.modResults.contents = patchAppDelegate(mod.modResults.contents);
+    return mod;
+  });
+  return config;
 }
 
 module.exports = withLeaveOpenNotice;
 module.exports.patchMainActivity = patchMainActivity;
+module.exports.patchAppDelegate = patchAppDelegate;

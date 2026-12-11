@@ -2,14 +2,16 @@ import type { AppStateStatus } from 'react-native';
 
 export type LeaveOpenAction = 'arm' | 'cancel' | 'none';
 
-// Force-quit from the app switcher usually lands on inactive first.
-// Home / leave-in-background reaches background, where we cancel so a
-// correctly backgrounded app is not nagged.
+// Ignore inactive (Control Center, app switcher, system alerts).
+// Arm only once the app actually enters background; coming back to active clears it.
 export function leaveOpenAppStateAction(previous: AppStateStatus, next: AppStateStatus): LeaveOpenAction {
-  if (next === 'active' || next === 'background') return 'cancel';
-  if (next === 'inactive' && previous === 'active') return 'arm';
+  if (next === 'active') return 'cancel';
+  if (next === 'background' && previous !== 'background') return 'arm';
   return 'none';
 }
+
+export const LEAVE_OPEN_ARM_DELAY_SECONDS = 2;
+export const LEAVE_OPEN_CANCEL_DELAY_MS = 1200;
 
 export const LEAVE_OPEN_TITLE = 'Leave S.RING open';
 export const LEAVE_OPEN_BODY =
