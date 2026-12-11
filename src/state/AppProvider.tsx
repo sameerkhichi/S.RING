@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import { getBleManager, prepareRestoredRing } from '../ble/manager';
 import { closeRing, openRing } from '../ble/ringClient';
@@ -34,8 +34,10 @@ import { markRingAsleep, markSyncCompleted, markUploadAttempted, runAutoSync, se
 import { backgroundWakeRunning } from '../sync/backgroundBudget';
 import { syncBackgroundRegistration } from '../sync/backgroundSync';
 import { hydrateBackgroundWake } from '../sync/wakeLog';
+import { leaveOpenAppStateAction } from '../sync/leaveOpen';
 import { ensureNotificationPermission, reportBattery, reportTemperature } from '../sync/notifyBattery';
 import { reportGoals } from '../sync/notifyGoals';
+import { armLeaveOpenNotice, cancelLeaveOpenNotice } from '../sync/notifyLeaveOpen';
 import { enqueue, flushQueue, forgetDropped, markDropped, removeFromQueue, type PendingUpload } from '../sync/queue';
 import { ringBusy, runWithQueue, runWithRing, subscribeRingBusy } from '../sync/ringGate';
 import { evaluateUpload } from '../sync/schedule';
@@ -229,6 +231,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [sendQueue]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let previous: AppStateStatus =
+      AppState.currentState === 'active' || AppState.currentState === 'background' || AppState.currentState === 'inactive'
+        ? AppState.currentState
+        : 'unknown';
+    const subscription = AppState.addEventListener('change', (next) => {
+      const action = leaveOpenAppStateAction(previous, next);
+      previous = next;
+      if (!settings.autoSync) {
+        if (action !== 'none') void cancelLeaveOpenNotice();
+        return;
+      }
+      if (action === 'arm') void armLeaveOpenNotice();
+      if (action === 'cancel') void cancelLeaveOpenNotice();
+    });
+    return () => {
+      subscription.remove();
+      void cancelLeaveOpenNotice();
+    };
+  }, [ready, settings.autoSync]);
 
   useEffect(() => {
     if (!ready) return;
