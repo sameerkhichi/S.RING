@@ -1,7 +1,8 @@
-import { router, Stack } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  AppState,
   Easing,
   Image,
   Pressable,
@@ -42,6 +43,31 @@ function useNow(everyMs: number): number {
   return now;
 }
 
+// True only while this screen is on top and the app is in the foreground. Looping
+// animations start a moment after that, so a resume from the background is not
+// competing with them while the app is still coming back.
+const RESUME_DELAY_MS = 400;
+
+function useAnimationsLive(): boolean {
+  const focused = useIsFocused();
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => setActive(next === 'active'));
+    return () => subscription.remove();
+  }, []);
+  const wanted = focused && active;
+  useEffect(() => {
+    if (!wanted) {
+      setSettled(false);
+      return;
+    }
+    const timer = setTimeout(() => setSettled(true), RESUME_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [wanted]);
+  return wanted && settled;
+}
+
 export default function HomeScreen() {
   const { busy, status, settings, lastPayload, sync } = useAppState();
   const insets = useSafeAreaInsets();
@@ -65,9 +91,14 @@ export default function HomeScreen() {
   const press = useRef(new Animated.Value(1)).current;
   const spin = useRef(new Animated.Value(0)).current;
   const arc = useRef(new Animated.Value(0)).current;
+  const live = useAnimationsLive();
 
   useEffect(() => {
     Animated.spring(enter, { toValue: 1, friction: 7, tension: 40, useNativeDriver: true }).start();
+  }, [enter]);
+
+  useEffect(() => {
+    if (!live) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breathe, {
@@ -86,7 +117,7 @@ export default function HomeScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [breathe, enter]);
+  }, [breathe, live]);
 
   useEffect(() => {
     Animated.timing(arc, {
@@ -98,8 +129,8 @@ export default function HomeScreen() {
   }, [arc, level]);
 
   useEffect(() => {
-    if (!busy) {
-      spin.setValue(0);
+    if (!busy || !live) {
+      if (!busy) spin.setValue(0);
       return;
     }
     const loop = Animated.loop(
@@ -107,7 +138,7 @@ export default function HomeScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [busy, spin]);
+  }, [busy, live, spin]);
 
   const squeeze = (to: number) =>
     Animated.spring(press, { toValue: to, speed: 40, bounciness: to < 1 ? 0 : 10, useNativeDriver: true }).start();
@@ -128,14 +159,26 @@ export default function HomeScreen() {
     void sync();
   };
 
-  const dashOffset = arc.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] });
-  const logoScale = Animated.multiply(
-    enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }),
-    press,
+  const dashOffset = useMemo(
+    () => arc.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] }),
+    [arc, circumference],
   );
-  const glowOpacity = breathe.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] });
-  const glowScale = breathe.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.06] });
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const logoScale = useMemo(
+    () => Animated.multiply(enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }), press),
+    [enter, press],
+  );
+  const glowOpacity = useMemo(
+    () => breathe.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
+    [breathe],
+  );
+  const glowScale = useMemo(
+    () => breathe.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.06] }),
+    [breathe],
+  );
+  const rotate = useMemo(
+    () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
+    [spin],
+  );
   const glowSize = stage * 1.7;
 
   const statusLine = busy
@@ -150,8 +193,6 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ headerShown: false }} />
-
       <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
         <Pressable
           accessibilityLabel="Open menu"

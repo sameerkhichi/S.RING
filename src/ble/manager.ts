@@ -7,7 +7,6 @@ import { debugLog, flushDebugLog } from './debugLog';
 // Keep this identical to iosRestorationIdentifier in app.json.
 export const BLE_RESTORE_ID = 'com.sameer.blescraper.ble';
 const RESTORE_WAIT_MS = 300;
-const POWER_WAIT_MS = 5000;
 // willRestoreState is delivered on the main queue and can trail the PoweredOn reading.
 const FIRST_CONNECT_QUIET_MS = 2000;
 const FIRST_CONNECT_CAP_MS = 8000;
@@ -52,10 +51,8 @@ async function readRestoredRing(ringId: string): Promise<void> {
     const ble = getBleManager();
     const restored = await restoredOrTimeout(ble);
     const listed = restored?.connectedPeripherals.some((device) => device.id === ringId) ?? false;
-    if (!restored) return;
     if (!listed) {
-      debugLog('No restored ring connection. The restored list did not include the ring.');
-      void flushDebugLog();
+      debugLog('No restored ring connection.');
       return;
     }
     const connected = await ble.isDeviceConnected(ringId);
@@ -68,30 +65,6 @@ async function readRestoredRing(ringId: string): Promise<void> {
     const message = error instanceof Error ? error.message : 'Could not read restored Bluetooth state.';
     debugLog(message);
   }
-}
-
-// Connects are refused until the central leaves Unknown and Resetting. Those are
-// the states iOS reports while it restores Bluetooth after killing the app.
-export function waitForBluetoothPoweredOn(timeoutMs = POWER_WAIT_MS): Promise<string> {
-  const ble = getBleManager();
-  return new Promise((resolve) => {
-    let settled = false;
-    let last = 'Unknown';
-    let subscription: { remove: () => void } | null = null;
-    const finish = (state: string) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      subscription?.remove();
-      resolve(state);
-    };
-    const timer = setTimeout(() => finish(last), timeoutMs);
-    subscription = ble.onStateChange((state) => {
-      last = state;
-      if (bluetoothReady(state) === 'wait') return;
-      finish(state);
-    }, true);
-  });
 }
 
 // One gate per process. A skip is not remembered, so the next attempt can proceed
