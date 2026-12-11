@@ -17,7 +17,8 @@ import {
   type RingChecks,
   type UploadPayload,
 } from '../model';
-import { profileFrom } from '../profile';
+import { ageOn, profileFrom } from '../profile';
+import { updateResilience } from './resilienceStore';
 import type { PendingUpload } from './queue';
 import { batteryThresholdFrom } from './batteryAlert';
 import { goalFrom } from './goalAlert';
@@ -126,6 +127,11 @@ export async function loadLastPayload(): Promise<UploadPayload | null> {
 export async function saveLastPayload(payload: UploadPayload): Promise<void> {
   await AsyncStorage.setItem(LAST_KEY, JSON.stringify(payload));
   const settings = await loadSettings();
+  try {
+    await updateResilience(payload, ageOn(settings.profile.birthday));
+  } catch {
+    // A failed resilience save must not stop the reading from being kept or its alerts from running.
+  }
   await reportBattery(payload.battery, settings.lowBatteryPercent);
   await reportTemperature(payload.bodyTemperatureC);
   await reportGoals(payload.steps ?? [], settings);

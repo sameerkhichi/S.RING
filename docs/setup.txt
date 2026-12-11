@@ -10,7 +10,7 @@ The Arduino URL, entered in the app under Settings.
 Example: http://203.0.113.10:8080/ingest
    The phone allows plain HTTP because the home server is not required to have a certificate.
    Optional API key is sent as the X-Api-Key header.
-   Config, on the Arduino card, chooses Raw, Processed, or Both. Raw is the sample JSON below. Processed sends the averages, scores, and debts. Both sends the sample JSON and that summary. Today, This week, and All limit the summary. The field list is in docs/S-RING.txt under Sending to the Arduino IP.
+   Config, on the Arduino card, chooses Raw, Processed, or Both. Raw is the sample JSON below. Processed sends the averages, scores, debts, and resilience. Both sends the sample JSON and that summary. Today, This week, and All limit the summary. The field list is in docs/S-RING.txt under Sending to the Arduino IP. Resilience is estimated on the phone; the formulas are in docs/S-RING.txt under Resilience.
    Config, on the Body profile card under it, takes an optional birthday (YYYY-MM-DD), sex, weight (kg or lb), and height (cm or feet and inches). It stays on the phone. It gives total calories, a recalculated active-calorie and distance estimate, and an age-based sleep score. Processed and Both then add activeCalories, restingCalories, totalCalories, strideDistanceMeters, and personalized to each processed.activity row. The formulas are in docs/S-RING.txt under Body profile and calculations.
 
 

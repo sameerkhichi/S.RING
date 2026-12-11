@@ -13,6 +13,13 @@ import {
   type UploadPayload,
 } from '../model';
 import { ageOn, emptyProfile, energyForDay, type BodyProfile } from '../profile';
+import {
+  buildResilienceRecords,
+  mergeResilienceRecords,
+  resilienceOverview,
+  resilienceStatus,
+  type ResilienceRecord,
+} from '../resilience';
 import { annotateSleep, type ScoredSleepNight, type SleepScoreLabel } from '../sleepScore';
 
 export type ProcessedDay = {
@@ -45,6 +52,33 @@ export type ProcessedSleepNight = {
   sleepDebtMinutes: number;
 };
 
+export type ProcessedResilienceDay = {
+  key: string;
+  daily: number | null;
+  stressScore: number | null;
+  daytimeRecovery: number | null;
+  nightRecovery: number | null;
+  recovery: number | null;
+  complete: boolean;
+  // The 14-day reading as of this day. Null until the data rules are met.
+  score: number | null;
+  level: string | null;
+};
+
+// Null level, score, recovery, and components mean there is not enough data yet.
+// completeDays and wearDays say how close it is: 5 complete days of 14, and 10 days of wear overall.
+export type ProcessedResilience = {
+  level: string | null;
+  score: number | null;
+  daysUsed: number;
+  completeDays: number;
+  wearDays: number;
+  recovery: { score: number; level: string } | null;
+  components: { stress: number; daytimeRecovery: number; nightRecovery: number } | null;
+  previous: { level: string; score: number } | null;
+  days: ProcessedResilienceDay[];
+};
+
 export type ProcessedSummary = {
   window: ProcessedWindow;
   heartRate: ProcessedDay[];
@@ -63,6 +97,7 @@ export type ProcessedSummary = {
     month: { value: number; days: number } | null;
     days: ProcessedDay[];
   };
+  resilience: ProcessedResilience;
   sleep: {
     debtMinutes: number | null;
     nights: ProcessedSleepNight[];
@@ -71,12 +106,24 @@ export type ProcessedSummary = {
 
 export type UploadBody = Record<string, unknown>;
 
-export function shapeUpload(settings: AppSettings, payload: UploadPayload, now = new Date()): UploadBody {
+export function shapeUpload(
+  settings: AppSettings,
+  payload: UploadPayload,
+  now = new Date(),
+  storedResilience: ResilienceRecord[] = [],
+): UploadBody {
   const profile = settings.profile ?? emptyProfile;
   const raw = rawBody(payload, ageOn(profile.birthday, now), settings.sleepDebtResetAt ?? null);
   const mode = settings.uploadMode ?? 'raw';
   if (mode === 'raw') return raw;
-  const processed = processedSummary(payload, settings.processedWindow ?? 'all', now, profile, settings.sleepDebtResetAt ?? null);
+  const processed = processedSummary(
+    payload,
+    settings.processedWindow ?? 'all',
+    now,
+    profile,
+    settings.sleepDebtResetAt ?? null,
+    storedResilience,
+  );
   if (mode === 'processed') {
     return {
       source: payload.source,
@@ -94,6 +141,7 @@ export function processedSummary(
   now = new Date(),
   profile: BodyProfile = emptyProfile,
   debtResetAt: string | null = null,
+  storedResilience: ResilienceRecord[] = [],
 ): ProcessedSummary {
   const keys = dayKeys(window, now);
   const range = windowRange(window, now);
@@ -122,10 +170,47 @@ export function processedSummary(
       month: summary.month,
       days: daysIn(stressHistoryDays(payload.stress ?? [], payload.sleep ?? []), keys),
     },
+    resilience: resilienceSummary(
+      mergeResilienceRecords(storedResilience, buildResilienceRecords(payload, ageOn(profile.birthday, now))),
+      keys,
+      now,
+    ),
     sleep: {
       debtMinutes: newest ? newest.sleepDebtMinutes : null,
       nights: nights.map(scoredNight),
     },
+  };
+}
+
+function resilienceSummary(records: ResilienceRecord[], keys: Set<string> | null, now: Date): ProcessedResilience {
+  const overview = resilienceOverview(records, now);
+  const reading = overview.current.reading;
+  const before = overview.previous.reading;
+  return {
+    level: reading?.level ?? null,
+    score: reading?.score ?? null,
+    daysUsed: reading?.daysUsed ?? overview.current.completeDays,
+    completeDays: overview.current.completeDays,
+    wearDays: overview.current.wearDays,
+    recovery: reading ? { score: reading.recovery.score, level: reading.recovery.level } : null,
+    components: reading?.components ?? null,
+    previous: before ? { level: before.level, score: before.score } : null,
+    days: records
+      .filter((record) => !keys || keys.has(record.key))
+      .map((record) => {
+        const rolling = resilienceStatus(records, record.key).reading;
+        return {
+          key: record.key,
+          daily: roundOrNull(record.daily),
+          stressScore: roundOrNull(record.stressScore),
+          daytimeRecovery: roundOrNull(record.daytimeRecovery),
+          nightRecovery: roundOrNull(record.night?.score ?? null),
+          recovery: roundOrNull(record.recovery),
+          complete: record.complete,
+          score: rolling?.score ?? null,
+          level: rolling?.level ?? null,
+        };
+      }),
   };
 }
 
@@ -202,7 +287,12 @@ function scoredNight(night: ScoredSleepNight): ProcessedSleepNight {
   };
 }
 
-export async function postPayload(settings: AppSettings, payload: UploadPayload, now = new Date()): Promise<void> {
+export async function postPayload(
+  settings: AppSettings,
+  payload: UploadPayload,
+  now = new Date(),
+  storedResilience: ResilienceRecord[] = [],
+): Promise<void> {
   const url = settings.apiUrl.trim();
   if (!url) {
     throw new Error('Add the Arduino URL in Settings.');
@@ -229,7 +319,7 @@ export async function postPayload(settings: AppSettings, payload: UploadPayload,
   const response = await fetch(url, {
     method: 'POST',
     headers,
-    body: JSON.stringify(shapeUpload(settings, payload, now)),
+    body: JSON.stringify(shapeUpload(settings, payload, now, storedResilience)),
   });
   if (!response.ok) {
     throw new Error(`The server responded with ${response.status}.`);

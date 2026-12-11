@@ -145,11 +145,41 @@ test('processed sends the summary for today and leaves the sample arrays out', (
   assert.equal('today' in processed.stress, false);
   assert.equal('samples' in processed.heartRate[0], false);
   assert.deepEqual(processed.stress.days, [{ key: key(0), average: 30, peak: 40, minimum: 20 }]);
+  assert.equal(processed.resilience.level, null);
+  assert.equal(processed.resilience.score, null);
+  assert.equal(processed.resilience.recovery, null);
+  assert.equal(processed.resilience.components, null);
+  assert.ok(processed.resilience.completeDays >= 0);
+  assert.ok(Array.isArray(processed.resilience.days));
   assert.equal(processed.sleep.nights.length, 1);
   assert.equal(processed.sleep.nights[0].startedAt, at(-1, 22));
   assert.equal(typeof processed.sleep.nights[0].score, 'number');
   assert.equal(processed.sleep.debtMinutes, processed.sleep.nights[0].sleepDebtMinutes);
   assert.equal(processed.sleep.debtMinutes, 560);
+});
+
+test('raw leaves resilience off and both carries processed.resilience', () => {
+  const payload = reading();
+  const raw = shapeUpload(settings({ uploadMode: 'raw' }), payload, now);
+  const both = shapeUpload(settings({ uploadMode: 'both', processedWindow: 'day' }), payload, now);
+  const processed = summary(both);
+
+  assert.equal('processed' in raw, false);
+  assert.equal('resilience' in raw, false);
+  assert.ok(processed.resilience);
+  assert.equal(typeof processed.resilience.daysUsed, 'number');
+  assert.equal(typeof processed.resilience.wearDays, 'number');
+  assert.deepEqual(Object.keys(processed.resilience).sort(), [
+    'completeDays',
+    'components',
+    'days',
+    'daysUsed',
+    'level',
+    'previous',
+    'recovery',
+    'score',
+    'wearDays',
+  ]);
 });
 
 const profile: BodyProfile = {

@@ -10,6 +10,7 @@ import {
   HeartRateChart,
   latestNight,
   OxygenMeter,
+  ResiliencePanel,
   SleepNightSummary,
   StressPanel,
   Thermometer,
@@ -23,6 +24,7 @@ import {
   MoonIcon,
   PlayIcon,
   PulseIcon,
+  RegenIcon,
   StopIcon,
   ThermometerIcon,
 } from '../components/icons';
@@ -36,6 +38,7 @@ import {
   type MetricSample,
 } from '../model';
 import { ageOn } from '../profile';
+import { resilienceOverview } from '../resilience';
 import type { GoalKind } from '../sync/goalAlert';
 import { pauseAutoSync } from '../sync/ringGate';
 import { useAppState } from '../state/AppProvider';
@@ -75,7 +78,17 @@ function plotToday<T extends { timestamp: string }>(
 }
 
 export default function DashboardScreen() {
-  const { busy, settings, lastPayload, scan, recordHeartRate, recordStress, withRing, saveAppSettings } = useAppState();
+  const {
+    busy,
+    settings,
+    lastPayload,
+    resilience,
+    scan,
+    recordHeartRate,
+    recordStress,
+    withRing,
+    saveAppSettings,
+  } = useAppState();
   const [editingGoal, setEditingGoal] = useState<GoalKind | null>(null);
   const [heartPhase, setHeartPhase] = useState<'idle' | 'connecting' | 'live'>('idle');
   const [liveBpm, setLiveBpm] = useState<number | null>(null);
@@ -90,6 +103,7 @@ export default function DashboardScreen() {
   const bpmRef = useRef<number | null>(null);
   const night = latestNight(lastPayload?.sleep ?? []);
   const dayStress = stressSummary(lastPayload?.stress ?? [], lastPayload?.sleep ?? []);
+  const resilienceCard = resilienceOverview(resilience);
   const storedHeart = latestHeartRate(lastPayload);
   const oxygen = latestVital(lastPayload?.vitalSpots, 'spo2');
   const temperature = latestVital(lastPayload?.vitalSpots, 'bodyTemperatureC');
@@ -334,6 +348,17 @@ export default function DashboardScreen() {
         </FadeIn>
 
         <FadeIn delay={350}>
+          <MetricCard
+            color={colors.resilience}
+            icon={RegenIcon}
+            onPress={() => router.push('/resilience')}
+            title="Resilience"
+          >
+            <ResiliencePanel overview={resilienceCard} />
+          </MetricCard>
+        </FadeIn>
+
+        <FadeIn delay={420}>
           <MetricCard color={colors.sleep} icon={MoonIcon} onPress={() => router.push('/sleep')} title="Sleep">
             {night ? (
               <SleepNightSummary
@@ -348,7 +373,7 @@ export default function DashboardScreen() {
           </MetricCard>
         </FadeIn>
 
-        <FadeIn delay={420}>
+        <FadeIn delay={490}>
           <MetricCard
             caption="Live motion from the ring"
             color={colors.accent}

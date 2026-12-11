@@ -58,6 +58,21 @@ export function PulseIcon({ size, color = '#fff' }: IconProps) {
   );
 }
 
+// A medical cross, for regeneration.
+export function RegenIcon({ size, color = '#fff' }: IconProps) {
+  return (
+    <Icon size={size}>
+      <Path
+        d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"
+        fill={color}
+        stroke={color}
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+      />
+    </Icon>
+  );
+}
+
 export function MoonIcon({ size, color = '#fff' }: IconProps) {
   return (
     <Icon size={size}>

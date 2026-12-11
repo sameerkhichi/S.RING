@@ -41,5 +41,8 @@ yarn-error.*
 /ios
 /android
 
+#personal docs
+docs/setup.txt
+
 # local agent notes
 AGENTS.md

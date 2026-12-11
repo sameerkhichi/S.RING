@@ -58,6 +58,8 @@ export default function RootLayout() {
         <Stack.Screen name="sleep" options={{ title: 'Sleep' }} />
         <Stack.Screen name="stress" options={{ title: 'Stress history' }} />
         <Stack.Screen name="stress-day" options={{ title: 'Stress' }} />
+        <Stack.Screen name="resilience" options={{ title: 'Resilience history' }} />
+        <Stack.Screen name="resilience-day" options={{ title: 'Resilience' }} />
         <Stack.Screen name="heart" options={{ title: 'Heart rate history' }} />
         <Stack.Screen name="heart-day" options={{ title: 'Heart rate' }} />
         <Stack.Screen name="oxygen" options={{ title: 'Blood oxygen history' }} />

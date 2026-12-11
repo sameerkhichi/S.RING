@@ -34,6 +34,8 @@ export const colors = {
   oxygen: '#4ac8ff',
   temperature: '#ffb340',
   stress: '#bf7bff',
+  // Regeneration green, a little cooler than the activity green.
+  resilience: '#4cd99a',
   sleep: '#7f8cff',
   activity: '#30e08a',
   calories: '#ff7a45',

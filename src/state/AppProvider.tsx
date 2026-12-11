@@ -50,6 +50,13 @@ import {
 } from '../sync/storage';
 import { readingPayload, scanRing, syncRing } from '../sync/syncRing';
 import { postPayload } from '../sync/upload';
+import { dropResilienceRange, loadResilienceRecords } from '../sync/resilienceStore';
+import {
+  buildResilienceRecords,
+  mergeResilienceRecords,
+  type ResilienceRecord,
+} from '../resilience';
+import { ageOn } from '../profile';
 
 type AppContextValue = {
   ready: boolean;
@@ -58,6 +65,8 @@ type AppContextValue = {
   settings: AppSettings;
   queue: PendingUpload[];
   lastPayload: UploadPayload | null;
+  // Scored resilience days: the stored ones plus whatever the saved samples cover now.
+  resilience: ResilienceRecord[];
   saveAppSettings: (settings: AppSettings) => Promise<void>;
   selectRing: (ringId: string, ringName: string | null) => Promise<void>;
   forgetRing: () => Promise<void>;
@@ -86,6 +95,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const [queue, setQueue] = useState<PendingUpload[]>([]);
   const [lastPayload, setLastPayload] = useState<UploadPayload | null>(null);
+  const [storedResilience, setStoredResilience] = useState<ResilienceRecord[]>([]);
+  const birthday = settings.profile.birthday;
+  const resilience = useMemo(
+    () => mergeResilienceRecords(storedResilience, buildResilienceRecords(lastPayload, ageOn(birthday))),
+    [storedResilience, lastPayload, birthday],
+  );
 
   const publishQueue = useCallback(async (next: PendingUpload[]) => {
     setQueue(next);
@@ -105,7 +120,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       setStatus('Sending to the API');
       await markUploadAttempted();
-      const result = await flushQueue(nextQueue, (payload) => postPayload(currentSettings, payload));
+      const stored = await loadResilienceRecords().catch(() => []);
+      const result = await flushQueue(nextQueue, (payload) =>
+        postPayload(currentSettings, payload, new Date(), stored),
+      );
       await publishQueue(result.remaining);
       if (result.error) {
         setStatus(
@@ -123,6 +141,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const remember = useCallback(async (payload: UploadPayload) => {
     setLastPayload(payload);
     await saveLastPayload(payload);
+    setStoredResilience(await loadResilienceRecords().catch(() => []));
   }, []);
 
   useEffect(() => setAutoSyncStatusSink(setStatus), []);
@@ -133,10 +152,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       // A background wake saves its download to storage. The screen state can be older than that.
-      void Promise.all([loadLastPayload(), loadQueue()])
-        .then(([stored, storedQueue]) => {
+      void Promise.all([loadLastPayload(), loadQueue(), loadResilienceRecords().catch(() => [])])
+        .then(([stored, storedQueue, storedDays]) => {
           if (stored) setLastPayload(stored);
           setQueue(storedQueue);
+          setStoredResilience(storedDays);
         })
         .catch((error: unknown) => {
           debugLog(error instanceof Error ? error.message : 'Could not reload the saved readings.');
@@ -149,6 +169,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSyncSnapshotSink((snapshot) => {
         setQueue(snapshot.queue);
         setLastPayload(snapshot.lastPayload);
+        void loadResilienceRecords()
+          .then(setStoredResilience)
+          .catch(() => undefined);
       }),
     [],
   );
@@ -157,10 +180,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const [storedSettings, storedQueue, storedLast, syncState] = await Promise.all([
+      const [storedSettings, storedQueue, storedLast, storedDays, syncState] = await Promise.all([
         loadSettings(),
         loadQueue(),
         loadLastPayload(),
+        loadResilienceRecords().catch(() => []),
         loadAutoSyncState(),
         hydrateDebugLog(),
         hydrateRingServices(),
@@ -170,6 +194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSettings(storedSettings);
       setQueue(storedQueue);
       setLastPayload(storedLast);
+      setStoredResilience(storedDays);
       const restored = prepareRestoredRing(storedSettings.ringId);
       try {
         await ensureNotificationPermission(true);
@@ -609,6 +634,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!previous) return { removedSamples: 0, removedNights: 0 };
         const dropped = dropStoredRange(previous, start.getTime(), end.getTime());
         if (dropped.removedSamples > 0 || dropped.removedNights > 0) await remember(dropped.payload);
+        // Saved resilience days in the range go too, as the saved samples did.
+        setStoredResilience(await dropResilienceRange(start.getTime(), end.getTime()).catch(() => []));
         return { removedSamples: dropped.removedSamples, removedNights: dropped.removedNights };
       });
     },
@@ -645,6 +672,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       queue,
       lastPayload,
+      resilience,
       saveAppSettings,
       selectRing,
       forgetRing,
@@ -669,6 +697,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       settings,
       queue,
       lastPayload,
+      resilience,
       saveAppSettings,
       selectRing,
       forgetRing,
