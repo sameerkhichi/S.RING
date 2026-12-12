@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a bug with S.RING, ring syncing, or data exports
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug! Fill out as much as you can so it's easier to reproduce and fix.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear summary of the issue and what you expected to happen instead.
+      placeholder: Tell us what went wrong...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we trigger this?
+      placeholder: |
+        1. Open S.RING
+        2. Go to '...'
+        3. Tap '...'
+        4. See error
+    validations:
+      required: false
+
+  - type: input
+    id: ring
+    attributes:
+      label: Ring model
+      description: Which ring are you using?
+      placeholder: e.g. Colmi R09 (or rebrand name)
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Phone & OS version
+      placeholder: e.g. iPhone 15 Pro (iOS 18.2) / Pixel 8 (Android 15)
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug screen logs or screenshots
+      description: If this is a Bluetooth, sync, or endpoint export issue, pasting relevant lines from the Debug screen (or attaching screenshots) helps a ton.
+      render: text
+    validations:
+      required: false
