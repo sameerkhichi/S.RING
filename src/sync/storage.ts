@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { debugLog } from '../ble/debugLog';
 import { firmwareFrom, pendingFrom } from '../ble/ringSettings';
+import { recordDiagnosticEvent } from '../diagnostics/testFlightDiagnostics';
 import {
   defaultRingChecks,
   defaultSettings,
@@ -19,7 +21,12 @@ import {
 } from '../model';
 import { ageOn, profileFrom } from '../profile';
 import { updateResilience } from './resilienceStore';
-import type { PendingUpload } from './queue';
+import {
+  compactQueue,
+  MAX_QUEUE_BYTES,
+  parseStoredQueue,
+  type PendingUpload,
+} from './queue';
 import { batteryThresholdFrom } from './batteryAlert';
 import { goalFrom } from './goalAlert';
 import { reportBattery, reportTemperature } from './notifyBattery';
@@ -86,26 +93,66 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
 
 export async function loadQueue(): Promise<PendingUpload[]> {
   const raw = await AsyncStorage.getItem(QUEUE_KEY);
-  if (!raw) return [];
-  const parsed = JSON.parse(raw) as PendingUpload[];
-  if (!Array.isArray(parsed)) return [];
-  // Waiting packets from the old stress reader carry samples dated 1970 through 2023.
-  return parsed.map((item) =>
-    item?.payload
-      ? {
-          ...item,
-          payload: {
-            ...item.payload,
-            stress: withoutImplausibleTimes(item.payload.stress),
-            hrv: withoutImplausibleTimes(item.payload.hrv),
-          },
-        }
-      : item,
-  );
+  const parsed = parseStoredQueue(raw);
+  if (parsed.oversizedBytes !== null) {
+    const mb = (parsed.oversizedBytes / (1024 * 1024)).toFixed(1);
+    await AsyncStorage.removeItem(QUEUE_KEY).catch(() => undefined);
+    debugLog(`Cleared oversized upload queue (${mb} MB). Saved health history was kept.`);
+    recordDiagnosticEvent('queue-reset', `Cleared ${mb} MB oversized queue`);
+    return [];
+  }
+  if (parsed.corrupted) {
+    await AsyncStorage.removeItem(QUEUE_KEY).catch(() => undefined);
+    debugLog('Cleared unreadable upload queue. Saved health history was kept.');
+    recordDiagnosticEvent('queue-reset', 'Cleared unreadable queue');
+    return [];
+  }
+  if (parsed.compacted) {
+    await saveQueue(parsed.queue).catch(() => undefined);
+  }
+  return parsed.queue;
 }
 
 export async function saveQueue(queue: PendingUpload[]): Promise<void> {
-  await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  const compacted = compactQueue(queue);
+  if (compacted.length === 0) {
+    await AsyncStorage.removeItem(QUEUE_KEY);
+    return;
+  }
+  let json = JSON.stringify(compacted);
+  if (json.length > MAX_QUEUE_BYTES && compacted.length > 1) {
+    json = JSON.stringify(compacted.slice(-1));
+  }
+  if (json.length > MAX_QUEUE_BYTES) {
+    const mb = (json.length / (1024 * 1024)).toFixed(1);
+    await AsyncStorage.removeItem(QUEUE_KEY).catch(() => undefined);
+    debugLog(`Skipped saving oversized upload queue (${mb} MB).`);
+    recordDiagnosticEvent('queue-skip', `Skipped ${mb} MB queue write`);
+    return;
+  }
+  await AsyncStorage.setItem(QUEUE_KEY, json);
+}
+
+export type StorageSizes = {
+  queueBytes: number;
+  lastPayloadBytes: number;
+  resilienceBytes: number;
+  debugLogBytes: number;
+};
+
+export async function getStorageSizes(): Promise<StorageSizes> {
+  const [queueRaw, lastRaw, resilienceRaw, debugRaw] = await Promise.all([
+    AsyncStorage.getItem(QUEUE_KEY).catch(() => null),
+    AsyncStorage.getItem(LAST_KEY).catch(() => null),
+    AsyncStorage.getItem('blescraper.resilience').catch(() => null),
+    AsyncStorage.getItem('blescraper.debugLog').catch(() => null),
+  ]);
+  return {
+    queueBytes: queueRaw?.length ?? 0,
+    lastPayloadBytes: lastRaw?.length ?? 0,
+    resilienceBytes: resilienceRaw?.length ?? 0,
+    debugLogBytes: debugRaw?.length ?? 0,
+  };
 }
 
 export async function loadLastPayload(): Promise<UploadPayload | null> {

@@ -145,10 +145,13 @@ async function downloadCatchUp(
       );
       merged.syncedAt = new Date().toISOString();
       const changed = readingChanged(previous, merged);
-      const storedQueue = await loadQueue();
-      const nextQueue = changed ? enqueue(storedQueue, merged) : storedQueue;
       await saveLastPayload(merged);
-      await saveQueue(nextQueue);
+      let nextQueue: Awaited<ReturnType<typeof loadQueue>> = [];
+      if (current.apiUrl.trim()) {
+        const storedQueue = await loadQueue();
+        nextQueue = changed ? enqueue(storedQueue, merged) : storedQueue;
+        if (changed) await saveQueue(nextQueue);
+      }
       snapshotSink?.({ queue: nextQueue, lastPayload: merged });
       if (backgroundExpired()) return reported(expiredResult(), true, packetsSent(uploaded));
       await markSyncCompleted({ logs: true, sleep: collected.sleepLoaded });
@@ -199,7 +202,7 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
   const state = await loadAutoSyncState();
   const now = Date.now();
   const decision = evaluateSchedule(state, now);
-  const storedQueue = await loadQueue();
+  const storedQueue = settings.apiUrl.trim() ? await loadQueue() : [];
   const upload = uploadDecision(settings, state.uploadAt, storedQueue.length, now);
   if (!shouldSync(decision.plan)) {
     if (!upload.due) return idle(combineWait(decision.waitMs, upload.waitMs));
@@ -217,7 +220,7 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
       return runWithQueue(async () => {
         const flushed = await flushIfDue(current);
         if (flushed) return flushed;
-        const pending = await loadQueue();
+        const pending = current.apiUrl.trim() ? await loadQueue() : [];
         const latest = await loadAutoSyncState();
         const again = uploadDecision(current, latest.uploadAt, pending.length, Date.now());
         return idle(combineWait(plan.waitMs, again.waitMs));
@@ -254,7 +257,7 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
         const ringWait = await markRingAsleep();
         const flushed = await runWithQueue(() => flushIfDue(current));
         if (flushed) return { ...flushed, waitMs: Math.max(flushed.waitMs, ringWait) };
-        const pending = await loadQueue();
+        const pending = current.apiUrl.trim() ? await loadQueue() : [];
         const latest = await loadAutoSyncState();
         const again = uploadDecision(current, latest.uploadAt, pending.length, Date.now());
         return {
@@ -277,10 +280,13 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
         );
         merged.syncedAt = new Date().toISOString();
         const changed = readingChanged(previous, merged);
-        const storedQueue = await loadQueue();
-        const nextQueue = changed ? enqueue(storedQueue, merged) : storedQueue;
         await saveLastPayload(merged);
-        await saveQueue(nextQueue);
+        let nextQueue: Awaited<ReturnType<typeof loadQueue>> = [];
+        if (current.apiUrl.trim()) {
+          const storedQueue = await loadQueue();
+          nextQueue = changed ? enqueue(storedQueue, merged) : storedQueue;
+          if (changed) await saveQueue(nextQueue);
+        }
         const sleepNeedsRetry = plan.plan.sleep && !collected.sleepLoaded;
         const marks = advanceMarks(await loadAutoSyncState(), plan.plan, collected.sleepLoaded);
         await saveAutoSyncState(marks);
@@ -320,7 +326,7 @@ export async function runAutoSync(options: { allowAndroidService: boolean }): Pr
       debugLog(message);
       const failed: AutoSyncState = { ...(await loadAutoSyncState()), failedAt: new Date().toISOString() };
       await saveAutoSyncState(failed);
-      const pending = await loadQueue();
+      const pending = current.apiUrl.trim() ? await loadQueue() : [];
       const again = uploadDecision(current, failed.uploadAt, pending.length, Date.now());
       return {
         outcome: 'failed',
@@ -344,10 +350,13 @@ async function persistUnwornSleep(settings: AppSettings, incoming: UploadPayload
   const merged = keepStoredSamples(previous, keepSleepRecord(previous, incoming));
   merged.syncedAt = new Date().toISOString();
   const changed = readingChanged(previous, merged);
-  const storedQueue = await loadQueue();
-  const nextQueue = changed ? enqueue(storedQueue, merged) : storedQueue;
   await saveLastPayload(merged);
-  await saveQueue(nextQueue);
+  let nextQueue: Awaited<ReturnType<typeof loadQueue>> = [];
+  if (settings.apiUrl.trim()) {
+    const storedQueue = await loadQueue();
+    nextQueue = changed ? enqueue(storedQueue, merged) : storedQueue;
+    if (changed) await saveQueue(nextQueue);
+  }
   await markSyncCompleted({ sleep: true });
   snapshotSink?.({ queue: nextQueue, lastPayload: merged });
   const ringWait = await markRingAsleep();

@@ -2,7 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { keepSleepRecord, keepStoredSamples, mergeReadings, type UploadPayload } from '../model';
-import { enqueue, flushQueue, forgetDropped, markDropped, removeFromQueue } from './queue';
+import {
+  compactQueue,
+  enqueue,
+  flushQueue,
+  forgetDropped,
+  markDropped,
+  MAX_QUEUE_ITEMS,
+  parseStoredQueue,
+  removeFromQueue,
+} from './queue';
 
 function sample(bpm: number): UploadPayload {
   return {
@@ -259,4 +268,90 @@ test('a sleep read keeps stored heart rate and steps', () => {
   assert.equal(saved.heartRate.length, 1);
   assert.equal(saved.steps[0].steps, 10);
   assert.equal(saved.realtimeHeartRate, 72);
+});
+
+test('enqueue replaces older full-history snapshots while keeping spot readings', () => {
+  const firstSnapshot = {
+    ...sample(62),
+    syncedAt: '2026-11-06T01:00:00.000Z',
+    heartRate: [{ timestamp: '2026-11-06T01:00:00.000Z', bpm: 62 }],
+  };
+  const spot = sample(75);
+  const newerSnapshot = {
+    ...sample(68),
+    syncedAt: '2026-11-06T02:00:00.000Z',
+    heartRate: [
+      { timestamp: '2026-11-06T01:00:00.000Z', bpm: 62 },
+      { timestamp: '2026-11-06T02:00:00.000Z', bpm: 68 },
+    ],
+  };
+
+  let queue = enqueue([], firstSnapshot, new Date('2026-11-06T01:00:00.000Z'));
+  queue = enqueue(queue, spot, new Date('2026-11-06T01:30:00.000Z'));
+  queue = enqueue(queue, newerSnapshot, new Date('2026-11-06T02:00:00.000Z'));
+
+  assert.equal(queue.length, 2);
+  assert.equal(queue[0].payload.realtimeHeartRate, 75);
+  assert.equal(queue[1].payload.heartRate.length, 2);
+  assert.equal(queue[1].payload.realtimeHeartRate, 68);
+});
+
+test('enqueue caps queued spot readings at MAX_QUEUE_ITEMS', () => {
+  let queue: ReturnType<typeof enqueue> = [];
+  for (let index = 0; index < MAX_QUEUE_ITEMS + 10; index += 1) {
+    queue = enqueue(queue, sample(50 + index), new Date(1_700_000_000_000 + index * 1000));
+  }
+
+  assert.equal(queue.length, MAX_QUEUE_ITEMS);
+  assert.equal(queue[0].payload.realtimeHeartRate, 60);
+  assert.equal(queue.at(-1)?.payload.realtimeHeartRate, 50 + MAX_QUEUE_ITEMS + 9);
+});
+
+test('parseStoredQueue skips JSON.parse when raw queue exceeds byte cap', () => {
+  const oversized = 'not-even-json'.repeat(100);
+  const result = parseStoredQueue(oversized, 128);
+
+  assert.deepEqual(result.queue, []);
+  assert.equal(result.oversizedBytes, oversized.length);
+  assert.equal(result.corrupted, false);
+});
+
+test('parseStoredQueue recovers from corrupt JSON and compacts duplicate snapshots', () => {
+  const corrupt = parseStoredQueue('{bad json');
+  assert.deepEqual(corrupt.queue, []);
+  assert.equal(corrupt.corrupted, true);
+  assert.equal(corrupt.oversizedBytes, null);
+
+  const rawDuplicates = JSON.stringify([
+    {
+      id: '1',
+      createdAt: '2026-11-06T01:00:00.000Z',
+      payload: { ...sample(60), heartRate: [{ timestamp: '2026-11-06T01:00:00.000Z', bpm: 60 }] },
+    },
+    {
+      id: '2',
+      createdAt: '2026-11-06T01:30:00.000Z',
+      payload: sample(72),
+    },
+    {
+      id: '3',
+      createdAt: '2026-11-06T02:00:00.000Z',
+      payload: {
+        ...sample(66),
+        heartRate: [
+          { timestamp: '2026-11-06T01:00:00.000Z', bpm: 60 },
+          { timestamp: '2026-11-06T02:00:00.000Z', bpm: 66 },
+        ],
+      },
+    },
+  ]);
+
+  const parsed = parseStoredQueue(rawDuplicates);
+  assert.equal(parsed.oversizedBytes, null);
+  assert.equal(parsed.corrupted, false);
+  assert.equal(parsed.compacted, true);
+  assert.equal(parsed.queue.length, 2);
+  assert.equal(parsed.queue[0].id, '2');
+  assert.equal(parsed.queue[1].id, '3');
+  assert.equal(compactQueue(parsed.queue).length, 2);
 });

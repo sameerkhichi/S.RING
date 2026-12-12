@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { getBleManager, prepareRestoredRing } from '../ble/manager';
@@ -42,6 +42,11 @@ import { enqueue, flushQueue, forgetDropped, markDropped, removeFromQueue, type 
 import { ringBusy, runWithQueue, runWithRing, subscribeRingBusy } from '../sync/ringGate';
 import { evaluateUpload } from '../sync/schedule';
 import {
+  isTestFlightDiagnosticsEnabled,
+  recordDiagnosticEvent,
+} from '../diagnostics/testFlightDiagnostics';
+import {
+  getStorageSizes,
   loadAutoSyncState,
   loadLastPayload,
   loadQueue,
@@ -95,6 +100,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('Ready when the ring is nearby.');
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const settingsRef = useRef<AppSettings>(defaultSettings);
+  settingsRef.current = settings;
   const [queue, setQueue] = useState<PendingUpload[]>([]);
   const [lastPayload, setLastPayload] = useState<UploadPayload | null>(null);
   const [storedResilience, setStoredResilience] = useState<ResilienceRecord[]>([]);
@@ -182,21 +189,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const [storedSettings, storedQueue, storedLast, storedDays, syncState] = await Promise.all([
+      // Hydrate the debug log and heal any oversized upload queue before loading the rest of storage.
+      await hydrateDebugLog();
+      const storedQueue = await loadQueue();
+      const [storedSettings, storedLast, storedDays, syncState] = await Promise.all([
         loadSettings(),
-        loadQueue(),
         loadLastPayload(),
         loadResilienceRecords().catch(() => []),
         loadAutoSyncState(),
-        hydrateDebugLog(),
         hydrateRingServices(),
         hydrateBackgroundWake(),
       ]);
       if (cancelled) return;
+      settingsRef.current = storedSettings;
       setSettings(storedSettings);
       setQueue(storedQueue);
       setLastPayload(storedLast);
       setStoredResilience(storedDays);
+      if (isTestFlightDiagnosticsEnabled()) {
+        void getStorageSizes()
+          .then((sizes) => {
+            const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+            recordDiagnosticEvent(
+              'storage',
+              `queue=${kb(sizes.queueBytes)} history=${kb(sizes.lastPayloadBytes)} resilience=${kb(sizes.resilienceBytes)} log=${kb(sizes.debugLogBytes)}`,
+            );
+          })
+          .catch(() => undefined);
+      }
       const restored = prepareRestoredRing(storedSettings.ringId);
       try {
         await ensureNotificationPermission(true);
@@ -407,20 +427,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const saveAppSettings = useCallback(
     async (next: AppSettings) => {
+      const previous = settingsRef.current;
+      settingsRef.current = next;
       setSettings(next);
       await saveSettings(next);
-      const stored = await loadLastPayload();
-      await reportGoals(stored?.steps ?? [], next);
-      await runWithQueue(async () => {
-        const storedQueue = await loadQueue();
-        if (storedQueue.length > 0) {
-          await sendQueue(storedQueue, next);
-        } else {
-          setStatus('Settings saved.');
-        }
-      });
+      const goalsChanged =
+        previous.goalNotifications !== next.goalNotifications ||
+        previous.stepGoal !== next.stepGoal ||
+        previous.calorieGoal !== next.calorieGoal;
+      if (goalsChanged) {
+        const stored = await loadLastPayload();
+        await reportGoals(stored?.steps ?? [], next);
+      }
+      const endpointChanged = previous.apiUrl.trim() !== next.apiUrl.trim();
+      const uploadChanged =
+        endpointChanged ||
+        previous.apiKey.trim() !== next.apiKey.trim() ||
+        previous.uploadMode !== next.uploadMode ||
+        previous.processedWindow !== next.processedWindow;
+      if (uploadChanged && next.apiUrl.trim()) {
+        await runWithQueue(async () => {
+          let storedQueue = await loadQueue();
+          if (storedQueue.length === 0 && endpointChanged) {
+            const storedLast = await loadLastPayload();
+            if (storedLast) {
+              storedQueue = enqueue(storedQueue, storedLast);
+              await publishQueue(storedQueue);
+            }
+          }
+          if (storedQueue.length > 0) {
+            await sendQueue(storedQueue, next);
+          } else {
+            setStatus('Settings saved.');
+          }
+        });
+      } else {
+        setStatus('Settings saved.');
+      }
     },
-    [sendQueue],
+    [publishQueue, sendQueue],
   );
 
   const releaseRing = useCallback(async (ringId: string | null) => {
@@ -495,6 +540,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const storedSleep = keepStoredSamples(previous, keepSleepRecord(previous, collected.payload));
           await remember(storedSleep);
           await runWithQueue(async () => {
+            if (!stored.apiUrl.trim()) {
+              setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
+              return;
+            }
             const nextQueue = enqueue(await loadQueue(), storedSleep);
             await publishQueue(nextQueue);
             await sendQueue(nextQueue, stored);
@@ -510,7 +559,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const merged = keepStoredSamples(previous, mergeReadings(previous, payload, false));
         await remember(merged);
         await runWithQueue(async () => {
-          const nextQueue = enqueue(await loadQueue(), payload);
+          if (!stored.apiUrl.trim()) {
+            setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
+            return;
+          }
+          const nextQueue = enqueue(await loadQueue(), merged);
           await publishQueue(nextQueue);
           await sendQueue(nextQueue, stored);
         });
@@ -548,6 +601,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         await remember(mergeReadings(previous, payload, true));
         await runWithQueue(async () => {
+          if (!stored.apiUrl.trim()) {
+            setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
+            return;
+          }
           const nextQueue = enqueue(await loadQueue(), payload);
           await publishQueue(nextQueue);
           await sendQueue(nextQueue, stored);
@@ -569,9 +626,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       const previous = await loadLastPayload();
-      const storedQueue = await loadQueue();
       const payload = readingPayload(stored.ringId, stored.ringName, { accelerometer: sample });
       await remember(mergeReadings(previous, payload, true));
+      if (!stored.apiUrl.trim()) {
+        setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
+        return;
+      }
+      const storedQueue = await loadQueue();
       const nextQueue = enqueue(storedQueue, payload);
       await publishQueue(nextQueue);
       await sendQueue(nextQueue, stored);
@@ -586,9 +647,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       const previous = await loadLastPayload();
-      const storedQueue = await loadQueue();
       const payload = readingPayload(stored.ringId, stored.ringName, { realtimeHeartRate: bpm });
       await remember(mergeReadings(previous, payload, true));
+      if (!stored.apiUrl.trim()) {
+        setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
+        return;
+      }
+      const storedQueue = await loadQueue();
       const nextQueue = enqueue(storedQueue, payload);
       await publishQueue(nextQueue);
       await sendQueue(nextQueue, stored);
@@ -603,11 +668,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       const previous = await loadLastPayload();
-      const storedQueue = await loadQueue();
       const payload = readingPayload(stored.ringId, stored.ringName, {
         stress: [{ timestamp: new Date().toISOString(), value }],
       });
       await remember(mergeReadings(previous, payload, true));
+      if (!stored.apiUrl.trim()) {
+        setStatus('Saved on the phone. Add an endpoint URL in Settings to send it.');
+        return;
+      }
+      const storedQueue = await loadQueue();
       const nextQueue = enqueue(storedQueue, payload);
       await publishQueue(nextQueue);
       await sendQueue(nextQueue, stored);
