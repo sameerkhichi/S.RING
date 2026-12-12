@@ -1,6 +1,16 @@
 {
   "name": "blescraper",
   "version": "1.0.0",
+  "author": "Sameer Khichi",
+  "license": "MIT",
+  "homepage": "https://github.com/sameerkhichi/S.RING#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sameerkhichi/S.RING.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sameerkhichi/S.RING/issues"
+  },
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
