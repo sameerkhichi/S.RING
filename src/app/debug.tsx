@@ -10,6 +10,7 @@ import {
   type DiagnosticsSnapshot,
 } from '../diagnostics/testFlightDiagnostics';
 import { latestHeartRate, latestVital, type UploadPayload } from '../model';
+import { getStorageSizes, type StorageSizes } from '../sync/storage';
 import { useBackgroundWake } from '../sync/wakeLog';
 import { useAppState } from '../state/AppProvider';
 
@@ -117,17 +118,36 @@ export default function DebugScreen() {
   );
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
+
 function TestFlightDiagnosticsCard() {
   const [snap, setSnap] = useState<DiagnosticsSnapshot>(() => getDiagnosticsSnapshot());
+  const [storage, setStorage] = useState<StorageSizes | null>(null);
 
   useEffect(() => {
     const initial = getDiagnosticsSnapshot();
     setSnap(initial);
     if (!initial.enabled) return;
+    let active = true;
+    const refreshStorage = () => {
+      void getStorageSizes()
+        .then((sizes) => {
+          if (active) setStorage(sizes);
+        })
+        .catch(() => undefined);
+    };
+    refreshStorage();
     const timer = setInterval(() => {
       setSnap(getDiagnosticsSnapshot());
     }, 2000);
-    return () => clearInterval(timer);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, []);
 
   if (!snap.enabled) return null;
@@ -156,6 +176,12 @@ function TestFlightDiagnosticsCard() {
         <Metric label="Current RAM" value={currentMb} />
         <Metric label="Peak RAM" value={peakMb} />
         <Metric label="Mem warnings" value={`${warnings}`} />
+        {storage ? (
+          <>
+            <Metric label="Queue size" value={formatBytes(storage.queueBytes)} />
+            <Metric label="History size" value={formatBytes(storage.lastPayloadBytes)} />
+          </>
+        ) : null}
       </View>
       {snap.lastCrash ? (
         <View style={styles.crashBox}>
