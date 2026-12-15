@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>S.RING — App Store Screenshot Studio</title>
+<style>
+  :root {
+    --bg: #070709;
+    --panel: #111115;
+    --raised: #18181e;
+    --line: rgba(255,255,255,0.09);
+    --text: #f5f5f7;
+    --muted: #9a9aa4;
+    --accent: #e9e9ef;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 22px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand img {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+  }
+  .brand h1 {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+  }
+  .brand span {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+    letter-spacing: 0;
+    margin-left: 6px;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  select, button, input[type="text"], textarea {
+    font: inherit;
+    color: var(--text);
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  select, button {
+    padding: 8px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { border-color: rgba(255,255,255,0.25); }
+  button.primary {
+    background: var(--accent);
+    color: #08080a;
+    border-color: transparent;
+  }
+  button.primary:hover { opacity: 0.92; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 330px 1fr;
+    flex: 1;
+    min-height: 0;
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+
+  .sidebar {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field label {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .field input[type="text"], .field textarea, .field select {
+    width: 100%;
+    padding: 9px 11px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .field textarea { resize: vertical; min-height: 64px; }
+  .hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .swatches {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 2px solid rgba(255,255,255,0.18);
+    cursor: pointer;
+    padding: 0;
+  }
+  .swatch.active {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.3);
+  }
+  .dropzone {
+    border: 1.5px dashed rgba(255,255,255,0.22);
+    border-radius: 14px;
+    padding: 16px 12px;
+    text-align: center;
+    background: rgba(255,255,255,0.025);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.dragover {
+    border-color: #7f8cff;
+    background: rgba(127,140,255,0.12);
+  }
+  .dropzone strong { display: block; font-size: 13px; margin-bottom: 4px; }
+  .dropzone span { font-size: 11px; color: var(--muted); }
+  .row-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .row-actions button { flex: 1; }
+
+  .stage-area {
+    padding: 22px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .slide-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .slide-tab {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 13px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .slide-tab.active {
+    color: var(--text);
+    border-color: rgba(255,255,255,0.38);
+    background: var(--raised);
+  }
+  .slide-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+  }
+  .canvas-grid {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .preview-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .preview-card canvas {
+    display: block;
+    border-radius: 12px;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.75);
+    border: 1px solid rgba(255,255,255,0.1);
+    max-width: 100%;
+    height: auto;
+  }
+  .preview-meta {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .gallery-mini {
+    flex: 1;
+    min-width: 280px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .thumb {
+    background: var(--panel);
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .thumb:hover { border-color: rgba(255,255,255,0.3); transform: translateY(-1px); }
+  .thumb.active { border-color: #ffffff; }
+  .thumb canvas { width: 100%; height: auto; border-radius: 7px; display: block; }
+  .thumb-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .thumb-status { color: #3ddc84; font-weight: 700; }
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <img id="brandLogo" src="../../assets/logo-mark.png" alt="S.RING" onerror="this.style.display='none'" />
+    <h1>S.RING <span>Screenshot Studio</span></h1>
+  </div>
+  <div class="toolbar">
+    <select id="presetSelect" title="Export resolution preset">
+      <option value="ios-6.9">iPhone 6.9" (1320 × 2868)</option>
+      <option value="ios-6.5">iPhone 6.5" (1284 × 2778)</option>
+      <option value="android-phone">Android Phone (1080 × 1920)</option>
+    </select>
+    <button id="loadJsonBtn">Load slides.json</button>
+    <button id="saveJsonBtn">Save slides.json</button>
+    <button id="exportOneBtn" class="primary">Export Current PNG</button>
+    <button id="exportAllBtn">Export All PNGs</button>
+  </div>
+  <input type="file" id="jsonFileInput" accept=".json" />
+</header>
+
+<div class="workspace">
+  <aside class="sidebar">
+    <div class="section-title">App Screenshot</div>
+    <div class="dropzone" id="dropzone">
+      <strong>Drop app screenshot here</strong>
+      <span>or click to pick a PNG / JPG for this slide</span>
+    </div>
+    <input type="file" id="imgFileInput" accept="image/*" />
+    <div class="row-actions">
+      <button id="clearImgBtn">Reset to Placeholder</button>
+    </div>
+
+    <div class="section-title">Promotional Copy</div>
+    <div class="field">
+      <label for="eyebrowInput">Eyebrow / Kicker</label>
+      <input type="text" id="eyebrowInput" />
+    </div>
+    <div class="field">
+      <label for="headlineInput">Headline (wrap accent word in {{...}})</label>
+      <textarea id="headlineInput" rows="2"></textarea>
+    </div>
+    <div class="field">
+      <label for="subtextInput">Subtext</label>
+      <textarea id="subtextInput" rows="3"></textarea>
+    </div>
+    <div class="field">
+      <label for="pillsInput">Feature Pills (comma-separated)</label>
+      <input type="text" id="pillsInput" />
+    </div>
+
+    <div class="section-title">Template Style</div>
+    <div class="field">
+      <label for="layoutSelect">Layout</label>
+      <select id="layoutSelect">
+        <option value="hero-center">Hero Center (Upright)</option>
+        <option value="angled-right">Editorial Left + Angled Right</option>
+        <option value="angled-left">Editorial Right + Angled Left</option>
+        <option value="bottom-caption">Top Phone + Bottom Caption</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Accent Color (S.RING Palette)</label>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <div class="field">
+      <label><input type="checkbox" id="islandCheck" checked /> Show Dynamic Island (iPhone)</label>
+    </div>
+    <div class="hint">
+      Tip: For pixel-identical batch exports across all presets and a contact sheet, drop raw screenshots into
+      <code>tools/storeListing/inputs/</code> and run <code>node tools/storeListing/build-screenshots.mjs --all</code>.
+    </div>
+  </aside>
+
+  <main class="stage-area">
+    <div class="slide-strip" id="slideStrip"></div>
+    <div class="canvas-grid">
+      <div class="preview-card">
+        <canvas id="mainCanvas" width="380" height="825"></canvas>
+        <div class="preview-meta">
+          <span id="metaId">01-home</span>
+          <span id="metaDims">1320 × 2868 px</span>
+        </div>
+      </div>
+      <div class="gallery-mini" id="galleryMini"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+const PALETTE = [
+  { name: 'Titanium', hex: '#e9e9ef' },
+  { name: 'Heart', hex: '#ff453a' },
+  { name: 'Sleep', hex: '#7f8cff' },
+  { name: 'Resilience', hex: '#4cd99a' },
+  { name: 'Oxygen', hex: '#4ac8ff' },
+  { name: 'Temperature', hex: '#ffb340' },
+  { name: 'Stress', hex: '#bf7bff' },
+  { name: 'Activity', hex: '#30e08a' },
+  { name: 'Calories', hex: '#ff7a45' },
+];
+
+const PRESETS = {
+  'ios-6.9': { label: 'iPhone 6.9"', width: 1320, height: 2868, frame: 'iphone', dynamicIsland: true },
+  'ios-6.5': { label: 'iPhone 6.5"', width: 1284, height: 2778, frame: 'iphone', dynamicIsland: true },
+  'android-phone': { label: 'Android Phone', width: 1080, height: 1920, frame: 'android', dynamicIsland: false },
+};
+
+const DEFAULT_SLIDES = [
+  {
+    id: '01-home',
+    layout: 'hero-center',
+    showBrand: true,
+    eyebrow: 'COLMI R09 COMPANION',
+    headline: 'Own Your {{Smart Ring}} Data.',
+    subtext: 'No accounts, no subscriptions, no cloud lock-in. Press and hold to sync over Bluetooth.',
+    accent: '#e9e9ef',
+    glow: '#7f8cff',
+    pills: ['100% On-Device', 'Open Source', 'Auto BLE Sync'],
+    image: '01-home.png',
+    placeholderTitle: 'Home Screen',
+    placeholderSubtitle: 'Live battery arc & one-tap sync ring',
+  },
+  {
+    id: '02-dashboard',
+    layout: 'angled-right',
+    eyebrow: 'ALL VITALS IN ONE VIEW',
+    headline: 'Every Signal, {{Clearly}} Mapped.',
+    subtext: 'Track live heart rate, SpO2, skin temperature, stress, steps, and calories at a glance.',
+    accent: '#ff453a',
+    glow: '#ff453a',
+    pills: ['Live BPM', 'SpO2', 'Temperature'],
+    image: '02-dashboard.png',
+    placeholderTitle: 'Vitals Dashboard',
+    placeholderSubtitle: 'Heart Rate, SpO2, Temp, Stress & Activity',
+  },
+  {
+    id: '03-sleep',
+    layout: 'hero-center',
+    eyebrow: 'NIGHTLY INSIGHTS',
+    headline: 'Sleep Stages & {{Sleep Debt}}.',
+    subtext: 'See Light, Deep, REM, and Awake cycles with an age-adjusted Sleep Score calculated locally.',
+    accent: '#7f8cff',
+    glow: '#7f8cff',
+    pills: ['Sleep Cycles', 'Sleep Score', 'Debt Reset'],
+    image: '03-sleep.png',
+    placeholderTitle: 'Sleep Breakdown',
+    placeholderSubtitle: 'Stages timeline, cycles, score & running debt',
+  },
+  {
+    id: '04-resilience',
+    layout: 'angled-left',
+    eyebrow: '14-DAY RECOVERY MODEL',
+    headline: 'Recovery Built {{On\u2011Device}}.',
+    subtext: 'Combines stress, HRV, heart rate, steps, and sleep into clear recovery and balance scores.',
+    accent: '#4cd99a',
+    glow: '#4cd99a',
+    pills: ['Recovery', 'Stress Balance', '14-Day Window'],
+    image: '04-resilience.png',
+    placeholderTitle: 'Resilience & Recovery',
+    placeholderSubtitle: 'Rolling 14-day local recovery breakdown',
+  },
+  {
+    id: '05-history',
+    layout: 'bottom-caption',
+    eyebrow: 'LONG-TERM ARCHIVE',
+    headline: 'Months of {{Calendar}} History.',
+    subtext: "Keep continuous logs far past your ring's 7-day memory with daily charts, peaks, and averages.",
+    accent: '#4ac8ff',
+    glow: '#4ac8ff',
+    pills: ['Monthly Calendar', 'Daily Charts', 'Range Cleanup'],
+    image: '05-history.png',
+    placeholderTitle: 'Metric Calendar & Charts',
+    placeholderSubtitle: 'Tap any day for full time-series graphs',
+  },
+  {
+    id: '06-controls',
+    layout: 'hero-center',
+    eyebrow: 'RING SENSOR CONTROLS',
+    headline: 'Tune Sensors & {{Smart Alerts}}.',
+    subtext: 'Set heart rate intervals, toggle background sensors, and customize battery and goal alerts.',
+    accent: '#ffb340',
+    glow: '#ffb340',
+    pills: ['5–60m Intervals', 'Battery Slider', 'Goal Alerts'],
+    image: '06-controls.png',
+    placeholderTitle: 'Settings & Controls',
+    placeholderSubtitle: 'Direct BLE firmware toggles & custom alerts',
+  },
+  {
+    id: '07-export',
+    layout: 'angled-right',
+    eyebrow: 'BUILT FOR POWER USERS',
+    headline: 'Export JSON to {{Any Endpoint}}.',
+    subtext: 'Stream Raw or Processed payloads to your own API, Home Assistant, or Grafana — with offline queueing.',
+    accent: '#bf7bff',
+    glow: '#bf7bff',
+    pills: ['Raw & Processed', 'Offline Queue', 'BLE Debug Log'],
+    image: '07-export.png',
+    placeholderTitle: 'Config & JSON Export',
+    placeholderSubtitle: 'Custom HTTP/HTTPS endpoint, queue & BLE UUIDs',
+  },
+];
+
+let slides = structuredClone(DEFAULT_SLIDES);
+let activeIdx = 0;
+let presetKey = 'ios-6.9';
+let showIsland = true;
+const loadedImages = new Map(); // slide.id -> HTMLImageElement
+let logoImg = null;
+
+// Load brand logo mark if available
+(function loadLogo() {
+  const img = new Image();
+  img.onload = () => { logoImg = img; renderAll(); };
+  img.src = '../../assets/logo-mark.png';
+})();
+
+function hexToRgba(hex, a) {
+  const clean = (hex || '#e9e9ef').replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) || 233;
+  const g = parseInt(clean.slice(2, 4), 16) || 233;
+  const b = parseInt(clean.slice(4, 6), 16) || 239;
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+function wrapLines(ctx, text, maxWidth) {
+  const words = String(text || '').split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function parseHeadlineTokens(text) {
+  const tokens = [];
+  const regex = /\{\{([^}]+)\}\}/g;
+  let last = 0;
+  let match;
+  while ((match = regex.exec(text || '')) !== null) {
+    if (match.index > last) tokens.push({ text: text.slice(last, match.index), hl: false });
+    tokens.push({ text: match[1], hl: true });
+    last = match.index + match[0].length;
+  }
+  if (last < (text || '').length) tokens.push({ text: text.slice(last), hl: false });
+  return tokens;
+}
+
+function drawHeadline(ctx, text, x, y, maxWidth, fontSize, align, accent) {
+  ctx.font = `800 ${fontSize}px 'SF Pro Display', 'Segoe UI', -apple-system, sans-serif`;
+  const tokens = parseHeadlineTokens(text);
+  // Split into words keeping hl flag
+  const words = [];
+  for (const t of tokens) {
+    for (const part of t.text.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) words.push({ text: ' ', hl: false, space: true });
+      else words.push({ text: part, hl: t.hl, space: false });
+    }
+  }
+  const lines = [];
+  let cur = [];
+  let curW = 0;
+  for (const w of words) {
+    const ww = ctx.measureText(w.text).width;
+    if (w.space && cur.length === 0) continue;
+    if (curW + ww > maxWidth && cur.length > 0 && !w.space) {
+      while (cur.length && cur[cur.length - 1].space) cur.pop();
+      lines.push(cur);
+      cur = [w];
+      curW = ww;
+    } else {
+      cur.push(w);
+      curW += ww;
+    }
+  }
+  if (cur.length) lines.push(cur);
+
+  const lineH = fontSize * 1.08;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  lines.forEach((lineTokens, idx) => {
+    const totalW = lineTokens.reduce((acc, tk) => acc + ctx.measureText(tk.text).width, 0);
+    let drawX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+    const drawY = y + idx * lineH;
+    for (const tk of lineTokens) {
+      const tw = ctx.measureText(tk.text).width;
+      if (tk.hl) {
+        const grad = ctx.createLinearGradient(drawX, drawY, drawX + tw, drawY + fontSize);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.55, accent);
+        grad.addColorStop(1, accent);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = '#f5f5f7';
+      }
+      ctx.fillText(tk.text, drawX, drawY);
+      drawX += tw;
+    }
+  });
+  return lines.length * lineH;
+}
+
+function drawSlideToCanvas(canvas, slide, preset, scaleDisplay = 1) {
+  const W = Math.round(preset.width * scaleDisplay);
+  const H = Math.round(preset.height * scaleDisplay);
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const s = W / 1320;
+  const isShort = H / W < 1.9;
+  const accent = slide.accent || '#e9e9ef';
+  const glow = slide.glow || accent;
+  const layout = slide.layout || 'hero-center';
+  const isBottom = layout === 'bottom-caption';
+  const isRight = layout === 'angled-right';
+  const isLeft = layout === 'angled-left';
+  const align = isRight ? 'left' : isLeft ? 'right' : 'center';
+
+  // Background base gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#0b0b0f');
+  bgGrad.addColorStop(0.5, '#050506');
+  bgGrad.addColorStop(1, '#07070a');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Ambient glows
+  const gx = isRight ? W * 0.78 : isLeft ? W * 0.22 : W * 0.5;
+  const gy = isBottom ? H * 0.34 : H * 0.64;
+  const rad1 = ctx.createRadialGradient(gx, gy, 0, gx, gy, W * 0.85);
+  rad1.addColorStop(0, hexToRgba(glow, 0.3));
+  rad1.addColorStop(0.4, hexToRgba(glow, 0.08));
+  rad1.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rad1;
+  ctx.fillRect(0, 0, W, H);
+
+  // Architectural background rings
+  ctx.save();
+  [1150, 1560, 1980].forEach((d, idx) => {
+    ctx.beginPath();
+    ctx.arc(W / 2, gy, (d / 2) * s, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(1, 2 * s);
+    ctx.strokeStyle = idx === 0 ? hexToRgba(accent, 0.14) : 'rgba(255,255,255,0.04)';
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // Phone metrics
+  const phoneW = Math.round(W * (isBottom ? 0.77 : isShort ? 0.75 : 0.805));
+  const phoneH = Math.round(phoneW * (preset.frame === 'android' ? 2.05 : 2.13));
+  const bezel = Math.round(24 * s);
+  const outerR = Math.round((preset.frame === 'android' ? 92 : 126) * s);
+  const innerR = Math.max(10, outerR - bezel);
+
+  // Copy section vertical anchor
+  const padX = Math.round(92 * s);
+  const copyAnchorX = align === 'center' ? W / 2 : align === 'left' ? padX : W - padX;
+  const maxCopyW = W - padX * 2;
+  let y = isBottom ? Math.round(H * 0.635) : Math.round((isShort ? 82 : 112) * s);
+
+  // Draw phone FIRST if bottom-caption, or AFTER if top-caption
+  const drawPhone = () => {
+    ctx.save();
+    const px = W / 2 + (isRight ? 52 * s : isLeft ? -52 * s : 0);
+    const py = isBottom ? Math.round(H * 0.59) - phoneH / 2 : y + Math.round(36 * s) + phoneH / 2;
+    ctx.translate(px, py);
+    if (isRight) ctx.rotate((-3.2 * Math.PI) / 180);
+    if (isLeft) ctx.rotate((3.2 * Math.PI) / 180);
+
+    // Drop shadow
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
+    ctx.shadowBlur = 90 * s;
+    ctx.shadowOffsetY = 36 * s;
+
+    // Titanium outer frame
+    const frameGrad = ctx.createLinearGradient(-phoneW / 2, -phoneH / 2, phoneW / 2, phoneH / 2);
+    frameGrad.addColorStop(0, '#646470');
+    frameGrad.addColorStop(0.2, '#23232a');
+    frameGrad.addColorStop(0.48, '#474752');
+    frameGrad.addColorStop(0.76, '#1b1b21');
+    frameGrad.addColorStop(1, '#52525e');
+    roundRect(ctx, -phoneW / 2, -phoneH / 2, phoneW, phoneH, outerR);
+    ctx.fillStyle = frameGrad;
+    ctx.fill();
+
+    // Inner highlight border
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = Math.max(1.5, 3 * s);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.stroke();
+
+    // Inner black bezel & clipped screen
+    const sx = -phoneW / 2 + bezel;
+    const sy = -phoneH / 2 + bezel;
+    const sw = phoneW - bezel * 2;
+    const sh = phoneH - bezel * 2;
+    roundRect(ctx, sx, sy, sw, sh, innerR);
+    ctx.fillStyle = '#050506';
+    ctx.fill();
+
+    ctx.save();
+    roundRect(ctx, sx, sy, sw, sh, innerR);
+    ctx.clip();
+
+    const userImg = loadedImages.get(slide.id);
+    if (userImg) {
+      // Cover-fit anchored to top center
+      const imgAspect = userImg.width / userImg.height;
+      const boxAspect = sw / sh;
+      let dw = sw, dh = sh, dx = sx, dy = sy;
+      if (imgAspect > boxAspect) {
+        dh = sh;
+        dw = sh * imgAspect;
+        dx = sx - (dw - sw) / 2;
+      } else {
+        dw = sw;
+        dh = sw / imgAspect;
+        dy = sy;
+      }
+      ctx.drawImage(userImg, dx, dy, dw, dh);
+    } else {
+      // Placeholder mockup screen
+      const phGrad = ctx.createRadialGradient(0, sy + sh * 0.22, 0, 0, sy + sh * 0.22, sw * 0.8);
+      phGrad.addColorStop(0, hexToRgba(accent, 0.18));
+      phGrad.addColorStop(1, '#050506');
+      ctx.fillStyle = phGrad;
+      ctx.fillRect(sx, sy, sw, sh);
+
+      if (logoImg) {
+        const ls = 170 * s;
+        ctx.drawImage(logoImg, -ls / 2, sy + 210 * s, ls, ls);
+      }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = accent;
+      ctx.font = `700 ${Math.round(22 * s)}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+      ctx.fillText('DROP SCREENSHOT HERE', 0, sy + 420 * s);
+
+      ctx.fillStyle = '#f5f5f7';
+      ctx.font = `800 ${Math.round(48 * s)}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+      ctx.fillText(slide.placeholderTitle || slide.id, 0, sy + 474 * s);
+
+      ctx.fillStyle = '#9a9aa4';
+      ctx.font = `400 ${Math.round(28 * s)}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+      const phLines = wrapLines(ctx, slide.placeholderSubtitle || '', sw * 0.8);
+      phLines.forEach((ln, i) => ctx.fillText(ln, 0, sy + 548 * s + i * 38 * s));
+
+      ctx.fillStyle = '#d4d4dc';
+      ctx.font = `500 ${Math.round(22 * s)}px ui-monospace, Consolas, monospace`;
+      ctx.fillText(`inputs/${slide.image || slide.id + '.png'}`, 0, sy + 660 * s);
+    }
+
+    // Dynamic Island
+    if (showIsland && preset.frame === 'iphone') {
+      const iw = 244 * s;
+      const ih = 68 * s;
+      roundRect(ctx, -iw / 2, sy + 24 * s, iw, ih, ih / 2);
+      ctx.fillStyle = '#000000';
+      ctx.fill();
+    }
+
+    // Subtle glass glare
+    const glare = ctx.createLinearGradient(sx, sy, sx + sw * 0.65, sy + sh * 0.55);
+    glare.addColorStop(0, 'rgba(255,255,255,0.08)');
+    glare.addColorStop(0.45, 'rgba(255,255,255,0.01)');
+    glare.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glare;
+    ctx.fillRect(sx, sy, sw, sh);
+
+    ctx.restore();
+    ctx.restore();
+  };
+
+  if (isBottom) drawPhone();
+
+  // Brand lockup on hero slide 1
+  if (slide.showBrand && logoImg && !isBottom) {
+    const iconS = 60 * s;
+    ctx.font = `800 ${Math.round(36 * s)}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+    const brandW = iconS + 16 * s + ctx.measureText('S.RING').width;
+    const bx = align === 'center' ? copyAnchorX - brandW / 2 : align === 'left' ? copyAnchorX : copyAnchorX - brandW;
+    ctx.drawImage(logoImg, bx, y, iconS, iconS);
+    ctx.fillStyle = '#f5f5f7';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('S.RING', bx + iconS + 16 * s, y + iconS / 2);
+    y += iconS + 26 * s;
+  }
+
+  // Eyebrow pill
+  if (slide.eyebrow) {
+    const eSize = Math.round((isShort ? 23 : 26) * s);
+    ctx.font = `700 ${eSize}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+    const txt = slide.eyebrow.toUpperCase();
+    const tw = ctx.measureText(txt).width;
+    const pw = tw + 68 * s;
+    const ph = 52 * s;
+    const ex = align === 'center' ? copyAnchorX - pw / 2 : align === 'left' ? copyAnchorX : copyAnchorX - pw;
+    roundRect(ctx, ex, y, pw, ph, ph / 2);
+    ctx.fillStyle = hexToRgba(accent, 0.13);
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 1.5 * s);
+    ctx.strokeStyle = hexToRgba(accent, 0.36);
+    ctx.stroke();
+
+    // Dot
+    ctx.beginPath();
+    ctx.arc(ex + 28 * s, y + ph / 2, 6 * s, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, ex + 46 * s, y + ph / 2 + 1 * s);
+    y += ph + 28 * s;
+  }
+
+  // Headline
+  const hSize = Math.round((isShort ? 90 : 104) * s);
+  const hUsed = drawHeadline(ctx, slide.headline, copyAnchorX, y, maxCopyW, hSize, align, accent);
+  y += hUsed + 24 * s;
+
+  // Subtext
+  const subSize = Math.round((isShort ? 37 : 41) * s);
+  ctx.font = `400 ${subSize}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+  ctx.fillStyle = '#a1a1ad';
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  const subLines = wrapLines(ctx, slide.subtext, Math.min(maxCopyW, 1060 * s));
+  subLines.forEach((ln, idx) => {
+    ctx.fillText(ln, copyAnchorX, y + idx * subSize * 1.38);
+  });
+  y += subLines.length * subSize * 1.38 + 26 * s;
+
+  // Feature pills
+  const pills = Array.isArray(slide.pills) ? slide.pills.filter(Boolean) : [];
+  if (pills.length) {
+    const pSize = Math.round((isShort ? 24 : 26) * s);
+    ctx.font = `600 ${pSize}px 'SF Pro Display', 'Segoe UI', sans-serif`;
+    const gap = 14 * s;
+    const widths = pills.map((p) => ctx.measureText(p).width + 48 * s);
+    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (pills.length - 1);
+    let px = align === 'center' ? copyAnchorX - totalW / 2 : align === 'left' ? copyAnchorX : copyAnchorX - totalW;
+    const ph = 52 * s;
+    pills.forEach((p, i) => {
+      const pw = widths[i];
+      roundRect(ctx, px, y, pw, ph, ph / 2);
+      ctx.fillStyle = 'rgba(24,24,30,0.88)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, 1.5 * s);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.stroke();
+      ctx.fillStyle = '#e9e9ef';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p, px + pw / 2, y + ph / 2);
+      px += pw + gap;
+    });
+    y += ph + 20 * s;
+  }
+
+  if (!isBottom) drawPhone();
+}
+
+// UI bindings
+const slideStrip = document.getElementById('slideStrip');
+const galleryMini = document.getElementById('galleryMini');
+const mainCanvas = document.getElementById('mainCanvas');
+const presetSelect = document.getElementById('presetSelect');
+const eyebrowInput = document.getElementById('eyebrowInput');
+const headlineInput = document.getElementById('headlineInput');
+const subtextInput = document.getElementById('subtextInput');
+const pillsInput = document.getElementById('pillsInput');
+const layoutSelect = document.getElementById('layoutSelect');
+const swatchesEl = document.getElementById('swatches');
+const islandCheck = document.getElementById('islandCheck');
+const dropzone = document.getElementById('dropzone');
+const imgFileInput = document.getElementById('imgFileInput');
+
+function syncForm() {
+  const s = slides[activeIdx];
+  eyebrowInput.value = s.eyebrow || '';
+  headlineInput.value = s.headline || '';
+  subtextInput.value = s.subtext || '';
+  pillsInput.value = (s.pills || []).join(', ');
+  layoutSelect.value = s.layout || 'hero-center';
+  document.getElementById('metaId').textContent = `${s.id}.png`;
+  const preset = PRESETS[presetKey];
+  document.getElementById('metaDims').textContent = `${preset.width} × ${preset.height} px`;
+  renderSwatches();
+}
+
+function renderSwatches() {
+  const cur = (slides[activeIdx].accent || '#e9e9ef').toLowerCase();
+  swatchesEl.innerHTML = '';
+  for (const sw of PALETTE) {
+    const btn = document.createElement('button');
+    btn.className = 'swatch' + (sw.hex.toLowerCase() === cur ? ' active' : '');
+    btn.style.background = sw.hex;
+    btn.title = sw.name;
+    btn.onclick = () => {
+      slides[activeIdx].accent = sw.hex;
+      slides[activeIdx].glow = sw.hex === '#e9e9ef' ? '#7f8cff' : sw.hex;
+      renderSwatches();
+      renderAll();
+    };
+    swatchesEl.appendChild(btn);
+  }
+}
+
+function renderTabs() {
+  slideStrip.innerHTML = '';
+  slides.forEach((s, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'slide-tab' + (idx === activeIdx ? ' active' : '');
+    btn.innerHTML = `<span class="slide-dot" style="background:${s.accent || '#e9e9ef'}"></span>${s.id}`;
+    btn.onclick = () => {
+      activeIdx = idx;
+      syncForm();
+      renderAll();
+    };
+    slideStrip.appendChild(btn);
+  });
+}
+
+function renderAll() {
+  const preset = PRESETS[presetKey];
+  renderTabs();
+  const previewScale = Math.min(390 / preset.width, 820 / preset.height);
+  drawSlideToCanvas(mainCanvas, slides[activeIdx], preset, previewScale);
+
+  galleryMini.innerHTML = '';
+  slides.forEach((s, idx) => {
+    const card = document.createElement('div');
+    card.className = 'thumb' + (idx === activeIdx ? ' active' : '');
+    card.onclick = () => {
+      activeIdx = idx;
+      syncForm();
+      renderAll();
+    };
+    const c = document.createElement('canvas');
+    drawSlideToCanvas(c, s, preset, 240 / preset.width);
+    const label = document.createElement('div');
+    label.className = 'thumb-label';
+    const hasImg = loadedImages.has(s.id);
+    label.innerHTML = `<span>${s.id}</span>${hasImg ? '<span class="thumb-status">IMG</span>' : ''}`;
+    card.appendChild(c);
+    card.appendChild(label);
+    galleryMini.appendChild(card);
+  });
+}
+
+function loadImageFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      loadedImages.set(slides[activeIdx].id, img);
+      renderAll();
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function exportSlidePng(slide) {
+  const preset = PRESETS[presetKey];
+  const off = document.createElement('canvas');
+  drawSlideToCanvas(off, slide, preset, 1);
+  const link = document.createElement('a');
+  link.download = `${presetKey}-${slide.id}.png`;
+  link.href = off.toDataURL('image/png');
+  link.click();
+}
+
+eyebrowInput.oninput = () => { slides[activeIdx].eyebrow = eyebrowInput.value; renderAll(); };
+headlineInput.oninput = () => { slides[activeIdx].headline = headlineInput.value; renderAll(); };
+subtextInput.oninput = () => { slides[activeIdx].subtext = subtextInput.value; renderAll(); };
+pillsInput.oninput = () => {
+  slides[activeIdx].pills = pillsInput.value.split(',').map((p) => p.trim()).filter(Boolean);
+  renderAll();
+};
+layoutSelect.onchange = () => { slides[activeIdx].layout = layoutSelect.value; renderAll(); };
+presetSelect.onchange = () => {
+  presetKey = presetSelect.value;
+  showIsland = PRESETS[presetKey].dynamicIsland;
+  islandCheck.checked = showIsland;
+  syncForm();
+  renderAll();
+};
+islandCheck.onchange = () => { showIsland = islandCheck.checked; renderAll(); };
+
+dropzone.onclick = () => imgFileInput.click();
+imgFileInput.onchange = (e) => { loadImageFile(e.target.files[0]); imgFileInput.value = ''; };
+dropzone.ondragover = (e) => { e.preventDefault(); dropzone.classList.add('dragover'); };
+dropzone.ondragleave = () => dropzone.classList.remove('dragover');
+dropzone.ondrop = (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) loadImageFile(e.dataTransfer.files[0]);
+};
+
+document.getElementById('clearImgBtn').onclick = () => {
+  loadedImages.delete(slides[activeIdx].id);
+  renderAll();
+};
+
+document.getElementById('exportOneBtn').onclick = () => exportSlidePng(slides[activeIdx]);
+document.getElementById('exportAllBtn').onclick = () => {
+  slides.forEach((s, i) => setTimeout(() => exportSlidePng(s), i * 320));
+};
+
+document.getElementById('loadJsonBtn').onclick = () => document.getElementById('jsonFileInput').click();
+document.getElementById('jsonFileInput').onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  file.text().then((txt) => {
+    const parsed = JSON.parse(txt);
+    if (Array.isArray(parsed.slides) && parsed.slides.length) {
+      slides = parsed.slides;
+      activeIdx = 0;
+      syncForm();
+      renderAll();
+    }
+  });
+  e.target.value = '';
+};
+
+document.getElementById('saveJsonBtn').onclick = () => {
+  const payload = {
+    brand: { name: 'S.RING', logoPath: '../../assets/logo-mark.png', bg: '#050506', card: '#101013', text: '#f5f5f7', muted: '#a1a1ad' },
+    presets: PRESETS,
+    slides,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'slides.json';
+  a.click();
+};
+
+syncForm();
+renderAll();
+</script>
+</body>
+</html>
