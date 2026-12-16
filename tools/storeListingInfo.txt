@@ -13,8 +13,8 @@ Purpose:  Manage store listing text (with automatic character-limit checks) and
 STORE COPY FILES
 ----------------
 
-- tools/storeListing/listing.json  [EDIT THIS]
-  The single source of truth for all written App Store & Google Play metadata:
+- tools/storeListing/listing.json 
+  
     - appName                     (max 30 chars)
     - subtitle                    (iOS, max 30 chars)
     - promotionalText             (iOS promo line, max 170 chars)
@@ -42,7 +42,7 @@ STORE COPY FILES
 SCREENSHOT BUILDER FILES
 ------------------------
 
-- tools/storeListing/slides.json  [EDIT THIS]
+- tools/storeListing/slides.json 
   Configures all 7 promotional phone screenshot slides, the Google Play
   1024x500 feature graphic, and the export resolution presets.
   For each slide you can customize:
@@ -79,7 +79,7 @@ SCREENSHOT BUILDER FILES
 - tools/storeListing/inputs/README.txt
   Short reminder inside inputs/ listing those expected filenames.
 
-- tools/storeListing/render-template.mjs  [ENGINE — USUALLY LEAVE ALONE]
+- tools/storeListing/render-template.mjs 
   The HTML/CSS template engine that builds each slide's obsidian studio
   background, radial glow, brushed-titanium phone bezel, Dynamic Island,
   typography, and either your real screenshot or the placeholder mockup.
@@ -91,7 +91,7 @@ SCREENSHOT BUILDER FILES
   renders every slide into tools/storeListing/output/, checks every PNG's exact
   width/height, and generates a side-by-side _contact-sheet.png preview.
 
-- tools/storeListing/studio.html  [OPEN IN BROWSER]
+- tools/storeListing/studio.html
   Standalone visual Screenshot Studio — double-click it to open directly in
   Edge/Chrome with no server required. Lets you:
     - Drag and drop raw screenshots directly onto any slide
